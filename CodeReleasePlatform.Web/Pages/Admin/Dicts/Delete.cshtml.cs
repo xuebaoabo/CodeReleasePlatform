@@ -1,0 +1,77 @@
+using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Models;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+
+// TODO: using ...Data;
+
+namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
+{
+    public class DeleteModel : PageModel
+    {
+        private readonly ReleaseDbContext _db; // TODO
+        public DeleteModel(ReleaseDbContext db) => _db = db;
+
+        [BindProperty]
+        public InputModel Input { get; set; } = new();
+
+        public string TypeCode { get; set; } = "";
+        public string TypeName { get; set; } = "";
+        public int ItemCount { get; set; }
+
+        public class InputModel
+        {
+            public long Id { get; set; }
+            public byte[] Rv { get; set; } = Array.Empty<byte>();
+        }
+
+        public async Task<IActionResult> OnGetAsync(long id)
+        {
+            var type = await _db.Set<SysDictType>()
+                .AsNoTracking()
+                .Include(x => x.SysDictItems)
+                .FirstOrDefaultAsync(x => x.Id == id);
+
+            if (type == null) return NotFound();
+
+            Input = new InputModel { Id = type.Id, Rv = type.Rv };
+            TypeCode = type.Code;
+            TypeName = type.Name;
+            ItemCount = type.SysDictItems.Count;
+
+            return Page();
+        }
+
+        public async Task<IActionResult> OnPostAsync()
+        {
+            // 先删子项，再删类型（更稳，避免 FK 限制）
+            await using var tx = await _db.Database.BeginTransactionAsync();
+            try
+            {
+                var items = _db.Set<SysDictItem>().Where(x => x.TypeId == Input.Id);
+                _db.RemoveRange(items);
+                await _db.SaveChangesAsync();
+
+                var type = new SysDictType { Id = Input.Id };
+                _db.Attach(type);
+                _db.Entry(type).Property(x => x.Rv).OriginalValue = Input.Rv;
+                _db.Remove(type);
+
+                await _db.SaveChangesAsync();
+                await tx.CommitAsync();
+
+                return RedirectToPage("./Index", new { flash = "删除成功" });
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                await tx.RollbackAsync();
+                ModelState.AddModelError(string.Empty, "删除失败：该记录已被其他人修改（Rv 不一致），请刷新后重试。");
+                return Page();
+            }
+        }
+    }
+}

@@ -1,0 +1,61 @@
+﻿@page
+@model CodeReleasePlatform.Web.Pages.Admin.Dicts.Items.IndexModel
+@{
+    ViewData["Title"] = "字典项管理";
+    Layout = "_AdminLayout";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h3 class="m-0">字典项</h3>
+        <div class="text-muted mt-1">
+            类型：@Model.TypeCode（@Model.TypeName）
+        </div>
+    </div>
+    <div class="d-flex gap-2">
+        <a class="btn btn-primary" asp-page="./Create" asp-route-typeId="@Model.TypeId">新增字典项</a>
+        <a class="btn btn-secondary" asp-page="../Index">返回类型列表</a>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.Flash))
+{
+    <div class="alert alert-success">@Model.Flash</div>
+}
+
+<div class="card p-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width:160px;">编码</th>
+                    <th style="width:220px;">名称</th>
+                    <th style="width:220px;">值</th>
+                    <th style="width:80px;">排序</th>
+                    <th style="width:80px;">启用</th>
+                    <th>备注</th>
+                    <th style="width:200px;">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var it in Model.Items)
+                {
+                    <tr>
+                        <td>@it.Code</td>
+                        <td>@it.Name</td>
+                        <td>@it.Value</td>
+                        <td>@it.Sort</td>
+                        <td>@(it.IsEnabled ? "是" : "否")</td>
+                        <td>@it.Remark</td>
+                        <td class="d-flex gap-2">
+                            <a class="btn btn-sm btn-outline-secondary"
+                               asp-page="./Edit" asp-route-id="@it.Id">编辑</a>
+                            <a class="btn btn-sm btn-outline-danger"
+                               asp-page="./Delete" asp-route-id="@it.Id">删除</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

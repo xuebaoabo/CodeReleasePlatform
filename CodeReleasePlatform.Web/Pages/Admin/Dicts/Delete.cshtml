@@ -1,0 +1,28 @@
+﻿@page "{id:long}"
+@model CodeReleasePlatform.Web.Pages.Admin.Dicts.DeleteModel
+@{
+    ViewData["Title"] = "删除字典类型";
+    Layout = "_AdminLayout";
+}
+
+<h3 class="mb-3 text-danger">删除字典类型</h3>
+
+<form method="post" class="card p-3">
+    <input type="hidden" asp-for="Input.Id" />
+    <input type="hidden" asp-for="Input.Rv" />
+
+    <p class="mb-2">确认删除下面这个字典类型吗？（会先删除该类型下所有字典项）</p>
+
+    <div class="mb-2"><b>编码：</b>@Model.TypeCode</div>
+    <div class="mb-2"><b>名称：</b>@Model.TypeName</div>
+    <div class="mb-3"><b>项数量：</b>@Model.ItemCount</div>
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-danger">确认删除</button>
+        <a class="btn btn-secondary" asp-page="./Index">取消</a>
+    </div>
+
+    <div class="text-danger mt-2">
+        <div asp-validation-summary="ModelOnly"></div>
+    </div>
+</form>

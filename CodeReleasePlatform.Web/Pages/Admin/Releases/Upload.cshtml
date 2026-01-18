@@ -1,0 +1,46 @@
+﻿@page "/Admin/Releases/Upload"
+@model CodeReleasePlatform.Web.Pages.Admin.Releases.UploadModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "上传版本";
+}
+
+<h4>上传版本包（Zip）</h4>
+
+<form method="post" enctype="multipart/form-data" class="mt-2">
+    <div class="mb-2">
+        <label class="form-label">选择应用</label>
+        <select class="form-select" asp-for="Input.AppId" asp-items="Model.AppOptions"></select>
+        <span class="text-danger" asp-validation-for="Input.AppId"></span>
+    </div>
+
+    <div class="mb-2">
+        <label class="form-label">版本号</label>
+        <input class="form-control" asp-for="Input.Version" placeholder="例如 1.0.0" />
+        <span class="text-danger" asp-validation-for="Input.Version"></span>
+    </div>
+
+    <div class="mb-2">
+        <label class="form-label">Zip 文件</label>
+        <input class="form-control" type="file" asp-for="Input.ZipFile" />
+        <span class="text-danger" asp-validation-for="Input.ZipFile"></span>
+        <div class="form-text">仅保存 zip 到磁盘，并写入 rel_release（暂不做解压/部署）。</div>
+    </div>
+
+    <div class="mb-3">
+        <label class="form-label">ManifestJson（可选）</label>
+        <textarea class="form-control" asp-for="Input.ManifestJson" rows="4"></textarea>
+    </div>
+
+    <button class="btn btn-primary">上传</button>
+    <a class="btn btn-secondary" href="/Admin/Releases">返回版本列表</a>
+
+    @if (!string.IsNullOrWhiteSpace(Model.ResultMessage))
+    {
+        <div class="alert alert-info mt-3">@Model.ResultMessage</div>
+    }
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

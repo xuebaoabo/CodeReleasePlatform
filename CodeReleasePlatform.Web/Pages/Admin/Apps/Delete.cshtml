@@ -1,0 +1,34 @@
+﻿@page "/Admin/Apps/Delete"
+@model CodeReleasePlatform.Web.Pages.Admin.Apps.DeleteModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "删除应用";
+}
+
+<h4>删除应用</h4>
+
+@if (Model.Entity == null)
+{
+    <div class="alert alert-warning">应用不存在</div>
+    <a class="btn btn-secondary" href="/Admin/Apps">返回</a>
+}
+else
+{
+    <div class="alert alert-warning">
+        确认删除：<b>@Model.Entity.AppKey</b> - @Model.Entity.Name ？
+        <div class="mt-2 text-muted">
+            注意：如果该应用已有版本/部署记录，数据库 FK 可能阻止删除（推荐：先做“禁用”而不是硬删）。
+        </div>
+    </div>
+
+    <form method="post">
+        <input type="hidden" asp-for="Entity.Id" />
+        <button class="btn btn-danger">确认删除</button>
+        <a class="btn btn-secondary" href="/Admin/Apps">取消</a>
+    </form>
+
+    @if (!string.IsNullOrWhiteSpace(Model.Error))
+    {
+        <div class="alert alert-danger mt-3">@Model.Error</div>
+    }
+}

@@ -1,0 +1,38 @@
+﻿@page "/Admin/Apps"
+@model CodeReleasePlatform.Web.Pages.Admin.Apps.IndexModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "应用管理";
+}
+
+<div class="d-flex justify-content-between align-items-center">
+    <h4>应用管理</h4>
+    <a class="btn btn-primary btn-sm" href="/Admin/Apps/Create">新增应用</a>
+</div>
+
+<table class="table table-sm table-striped mt-2">
+    <thead>
+        <tr>
+            <th>AppKey</th>
+            <th>名称</th>
+            <th>启用</th>
+            <th>创建时间</th>
+            <th class="text-end">操作</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var a in Model.Items)
+        {
+            <tr>
+                <td>@a.AppKey</td>
+                <td>@a.Name</td>
+                <td>@a.IsEnabled</td>
+                <td>@a.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td class="text-end">
+                    <a class="btn btn-outline-secondary btn-sm" href="/Admin/Apps/Edit?id=@a.Id">编辑</a>
+                    <a class="btn btn-outline-danger btn-sm" href="/Admin/Apps/Delete?id=@a.Id">删除</a>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

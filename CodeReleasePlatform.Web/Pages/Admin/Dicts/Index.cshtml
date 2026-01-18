@@ -1,0 +1,71 @@
+﻿@page
+@model CodeReleasePlatform.Web.Pages.Admin.Dicts.IndexModel
+@{
+    ViewData["Title"] = "字典管理";
+    Layout = "_AdminLayout";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="m-0">字典管理（类型）</h3>
+    <a class="btn btn-primary" asp-page="./Create">新增字典类型</a>
+</div>
+
+<form method="get" class="card p-3 mb-3">
+    <div class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input class="form-control" name="q" value="@Model.Q" placeholder="搜索：编码/名称" />
+        </div>
+        <div class="col-md-2">
+            <button class="btn btn-outline-primary w-100" type="submit">搜索</button>
+        </div>
+        <div class="col-md-2">
+            <a class="btn btn-outline-secondary w-100" asp-page="./Index">清空</a>
+        </div>
+    </div>
+</form>
+
+@if (!string.IsNullOrWhiteSpace(Model.Flash))
+{
+    <div class="alert alert-success">@Model.Flash</div>
+}
+
+<div class="card p-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width:160px;">编码</th>
+                    <th style="width:220px;">名称</th>
+                    <th style="width:80px;">启用</th>
+                    <th style="width:90px;">项数量</th>
+                    <th style="width:160px;">创建时间</th>
+                    <th>备注</th>
+                    <th style="width:260px;">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var t in Model.Types)
+                {
+                    <tr>
+                        <td>@t.Code</td>
+                        <td>@t.Name</td>
+                        <td>@(t.IsEnabled ? "是" : "否")</td>
+                        <td>@t.ItemCount</td>
+                        <td>@t.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        <td>@t.Remark</td>
+                        <td class="d-flex gap-2">
+                            <a class="btn btn-sm btn-outline-primary"
+                               asp-page="./Items/Index" asp-route-typeId="@t.Id">字典项</a>
+
+                            <a class="btn btn-sm btn-outline-secondary"
+                               asp-page="./Edit" asp-route-id="@t.Id">编辑</a>
+
+                            <a class="btn btn-sm btn-outline-danger"
+                               asp-page="./Delete" asp-route-id="@t.Id">删除</a>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

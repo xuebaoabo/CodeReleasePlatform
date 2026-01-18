@@ -1,0 +1,23 @@
+﻿@{
+    Layout = "_Layout";
+}
+
+<div class="container-fluid mt-3">
+    <div class="row">
+        <div class="col-2">
+            <div class="list-group">
+                <a class="list-group-item list-group-item-action" href="/Admin">后台首页</a>
+                <a class="list-group-item list-group-item-action" href="/Admin/Apps">应用管理</a>
+                <a class="list-group-item list-group-item-action" href="/Admin/Releases">版本列表</a>
+                <a class="list-group-item list-group-item-action" href="/Admin/Releases/Upload">上传版本</a>
+                <a class="list-group-item list-group-item-action" href="/Admin/Dicts/Index">字典管理</a>
+            </div>
+        </div>
+        <div class="col">
+            @RenderBody()
+
+            @* ✅ 加这一句，解决 Scripts 区块未渲染 *@
+            @await RenderSectionAsync("Scripts", required: false)
+        </div>
+    </div>
+</div>

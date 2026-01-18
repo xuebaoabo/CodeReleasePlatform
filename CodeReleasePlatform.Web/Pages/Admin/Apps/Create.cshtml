@@ -1,0 +1,35 @@
+﻿@page "/Admin/Apps/Create"
+@model CodeReleasePlatform.Web.Pages.Admin.Apps.CreateModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "新增应用";
+}
+
+<h4>新增应用</h4>
+
+<form method="post" class="mt-2">
+    <div class="mb-2">
+        <label class="form-label">AppKey</label>
+        <input class="form-control" asp-for="Input.AppKey" />
+        <span class="text-danger" asp-validation-for="Input.AppKey"></span>
+    </div>
+    <div class="mb-2">
+        <label class="form-label">名称</label>
+        <input class="form-control" asp-for="Input.Name" />
+        <span class="text-danger" asp-validation-for="Input.Name"></span>
+    </div>
+    <div class="mb-2">
+        <label class="form-label">描述</label>
+        <textarea class="form-control" asp-for="Input.Description"></textarea>
+    </div>
+    <div class="form-check mb-3">
+        <input class="form-check-input" asp-for="Input.IsEnabled" />
+        <label class="form-check-label">启用</label>
+    </div>
+    <button class="btn btn-primary">保存</button>
+    <a class="btn btn-secondary" href="/Admin/Apps">返回</a>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

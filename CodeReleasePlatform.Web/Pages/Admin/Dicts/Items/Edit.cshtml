@@ -1,0 +1,66 @@
+﻿@page "{id:long}"
+@model CodeReleasePlatform.Web.Pages.Admin.Dicts.Items.EditModel
+@{
+    ViewData["Title"] = "编辑字典项";
+    Layout = "_AdminLayout";
+}
+
+<h3 class="mb-3">编辑字典项</h3>
+
+<form method="post" class="card p-3">
+    <input type="hidden" asp-for="Input.Id" />
+    <input type="hidden" asp-for="Input.TypeId" />
+    <input type="hidden" asp-for="Input.Rv" />
+
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label class="form-label">编码</label>
+            <input class="form-control" asp-for="Input.Code" />
+            <span class="text-danger" asp-validation-for="Input.Code"></span>
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label">名称</label>
+            <input class="form-control" asp-for="Input.Name" />
+            <span class="text-danger" asp-validation-for="Input.Name"></span>
+        </div>
+
+        <div class="col-md-4">
+            <label class="form-label">值</label>
+            <input class="form-control" asp-for="Input.Value" />
+            <span class="text-danger" asp-validation-for="Input.Value"></span>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label">排序</label>
+            <input class="form-control" asp-for="Input.Sort" type="number" />
+        </div>
+
+        <div class="col-md-2 d-flex align-items-end">
+            <div class="form-check">
+                <input class="form-check-input" asp-for="Input.IsEnabled" />
+                <label class="form-check-label" asp-for="Input.IsEnabled">启用</label>
+            </div>
+        </div>
+
+        <div class="col-12">
+            <label class="form-label">备注</label>
+            <input class="form-control" asp-for="Input.Remark" />
+        </div>
+    </div>
+
+    <hr class="my-4" />
+
+    <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-success">保存</button>
+        <a class="btn btn-secondary" asp-page="./Index" asp-route-typeId="@Model.Input.TypeId">返回</a>
+    </div>
+
+    <div class="text-danger mt-2">
+        <div asp-validation-summary="ModelOnly"></div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

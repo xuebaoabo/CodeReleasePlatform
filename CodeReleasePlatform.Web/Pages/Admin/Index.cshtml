@@ -1,0 +1,59 @@
+﻿@page "/Admin"
+@model CodeReleasePlatform.Web.Pages.Admin.IndexModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "后台首页";
+}
+
+<h3>后台首页</h3>
+
+<div class="row g-3">
+    <div class="col-md-4">
+        <div class="card p-3">
+            <div class="text-muted">应用数</div>
+            <div class="fs-2">@Model.AppCount</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card p-3">
+            <div class="text-muted">版本数</div>
+            <div class="fs-2">@Model.ReleaseCount</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card p-3">
+            <div class="text-muted">部署记录数</div>
+            <div class="fs-2">@Model.DeployCount</div>
+        </div>
+    </div>
+</div>
+
+<hr />
+
+<h5>最近部署（Top 10）</h5>
+
+<table class="table table-sm table-striped">
+    <thead>
+        <tr>
+            <th>时间</th>
+            <th>应用</th>
+            <th>版本</th>
+            <th>环境</th>
+            <th>状态</th>
+            <th>访问地址</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var d in Model.Recent)
+        {
+            <tr>
+                <td>@(d.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-")</td>
+                <td>@d.AppKey</td>
+                <td>@d.Version</td>
+                <td>@d.EnvKey</td>
+                <td>@d.Status</td>
+                <td>@(string.IsNullOrWhiteSpace(d.PublicUrl) ? "-" : d.PublicUrl)</td>
+            </tr>
+        }
+    </tbody>
+</table>
