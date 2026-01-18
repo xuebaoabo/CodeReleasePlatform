@@ -11,11 +11,19 @@ builder.Services.AddDbContext<ReleaseDbContext>(opt =>
     opt.UseSqlServer(builder.Configuration.GetConnectionString("Default"));
 });
 
+// Kestrel 请求体大小上限（与 FormOptions 一致）。
+builder.WebHost.ConfigureKestrel(options =>
+{
+    options.Limits.MaxRequestBodySize = 1024L * 1024L * 1024L; // 1GB
+});
+
 builder.Services.Configure<FormOptions>(o =>
 {
     o.MultipartBodyLengthLimit = 1024L * 1024L * 1024L; // 1GB
 });
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection("Storage"));
+// 部署服务（本地解压并启动）。
+builder.Services.AddScoped<CodeReleasePlatform.Web.Services.DeploymentService>();
 
 var app = builder.Build();
 

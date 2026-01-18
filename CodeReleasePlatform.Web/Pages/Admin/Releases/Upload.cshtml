@@ -7,11 +7,17 @@
 
 <h4>上传版本包（Zip）</h4>
 
-<form method="post" enctype="multipart/form-data" class="mt-2">
+<form method="post" enctype="multipart/form-data" class="mt-2" asp-antiforgery="true">
     <div class="mb-2">
         <label class="form-label">选择应用</label>
         <select class="form-select" asp-for="Input.AppId" asp-items="Model.AppOptions"></select>
         <span class="text-danger" asp-validation-for="Input.AppId"></span>
+    </div>
+
+    <div class="mb-2">
+        <label class="form-label">包类型</label>
+        <select class="form-select" asp-for="Input.PackageType" asp-items="Model.PackageTypeOptions"></select>
+        <span class="text-danger" asp-validation-for="Input.PackageType"></span>
     </div>
 
     <div class="mb-2">

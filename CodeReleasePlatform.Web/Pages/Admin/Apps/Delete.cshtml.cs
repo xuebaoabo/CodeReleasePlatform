@@ -38,7 +38,7 @@ public class DeleteModel : PageModel
             await _db.SaveChangesAsync();
             return Redirect("/Admin/Apps");
         }
-        catch (DbUpdateException ex)
+        catch (DbUpdateException)
         {
             // 常见：FK 约束导致删不掉
             Error = "删除失败：该应用可能存在关联的版本/部署记录。建议先改为禁用（IsEnabled=false）。";

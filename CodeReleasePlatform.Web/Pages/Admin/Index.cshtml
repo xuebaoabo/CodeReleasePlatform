@@ -5,55 +5,105 @@
     ViewData["Title"] = "后台首页";
 }
 
-<h3>后台首页</h3>
-
 <div class="row g-3">
-    <div class="col-md-4">
-        <div class="card p-3">
-            <div class="text-muted">应用数</div>
-            <div class="fs-2">@Model.AppCount</div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="card-subtitle mb-2">应用数</div>
+                <div class="kpi-value">@Model.AppCount</div>
+                <div class="kpi-trend">稳定运行</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card p-3">
-            <div class="text-muted">版本数</div>
-            <div class="fs-2">@Model.ReleaseCount</div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="card-subtitle mb-2">版本数</div>
+                <div class="kpi-value">@Model.ReleaseCount</div>
+                <div class="kpi-trend">持续迭代</div>
+            </div>
         </div>
     </div>
-    <div class="col-md-4">
-        <div class="card p-3">
-            <div class="text-muted">部署记录数</div>
-            <div class="fs-2">@Model.DeployCount</div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="card-subtitle mb-2">部署记录数</div>
+                <div class="kpi-value">@Model.DeployCount</div>
+                <div class="kpi-trend">可追溯</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card">
+            <div class="card-body">
+                <div class="card-subtitle mb-2">最近部署</div>
+                <div class="kpi-value">@Model.Recent.Count</div>
+                <div class="kpi-trend">Top 10 记录</div>
+            </div>
         </div>
     </div>
 </div>
 
-<hr />
-
-<h5>最近部署（Top 10）</h5>
-
-<table class="table table-sm table-striped">
-    <thead>
-        <tr>
-            <th>时间</th>
-            <th>应用</th>
-            <th>版本</th>
-            <th>环境</th>
-            <th>状态</th>
-            <th>访问地址</th>
-        </tr>
-    </thead>
-    <tbody>
-        @foreach (var d in Model.Recent)
-        {
-            <tr>
-                <td>@(d.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-")</td>
-                <td>@d.AppKey</td>
-                <td>@d.Version</td>
-                <td>@d.EnvKey</td>
-                <td>@d.Status</td>
-                <td>@(string.IsNullOrWhiteSpace(d.PublicUrl) ? "-" : d.PublicUrl)</td>
-            </tr>
-        }
-    </tbody>
-</table>
+<div class="row g-3 mt-1">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">最近部署</div>
+                    <div class="card-subtitle">Top 10 记录</div>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table card-table table-vcenter">
+                    <thead>
+                        <tr>
+                            <th>时间</th>
+                            <th>应用</th>
+                            <th>版本</th>
+                            <th>环境</th>
+                            <th>状态</th>
+                            <th>访问地址</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var d in Model.Recent)
+                        {
+                            <tr>
+                                <td>@(d.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-")</td>
+                                <td>@d.AppKey</td>
+                                <td>@d.Version</td>
+                                <td>@d.EnvKey</td>
+                                <td>@d.Status</td>
+                                <td>@(string.IsNullOrWhiteSpace(d.PublicUrl) ? "-" : d.PublicUrl)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">运行概览</div>
+                    <div class="card-subtitle">基础指标</div>
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <span class="text-muted">应用数量</span>
+                    <span class="fw-semibold">@Model.AppCount</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <span class="text-muted">版本数量</span>
+                    <span class="fw-semibold">@Model.ReleaseCount</span>
+                </div>
+                <div class="d-flex justify-content-between align-items-center">
+                    <span class="text-muted">部署记录</span>
+                    <span class="fw-semibold">@Model.DeployCount</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

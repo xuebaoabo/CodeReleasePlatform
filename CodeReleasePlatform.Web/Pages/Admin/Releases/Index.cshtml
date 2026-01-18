@@ -1,13 +1,26 @@
 ﻿@page "/Admin/Releases"
 @model CodeReleasePlatform.Web.Pages.Admin.Releases.IndexModel
+@using CodeReleasePlatform.Web.Models
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "版本列表";
 }
 
 <div class="d-flex justify-content-between align-items-center">
-    <h4>版本列表</h4>
-    <a class="btn btn-primary btn-sm" href="/Admin/Releases/Upload">上传版本</a>
+    <h4>
+        版本列表
+        @if (Model.AppId.HasValue)
+        {
+            <small class="text-muted">(@Model.AppName @Model.AppKey)</small>
+        }
+    </h4>
+    <div class="d-flex gap-2">
+        @if (Model.AppId.HasValue)
+        {
+            <a class="btn btn-outline-secondary btn-sm" href="/Admin/Apps">返回应用列表</a>
+        }
+        <a class="btn btn-primary btn-sm" href="/Admin/Releases/Upload">上传版本</a>
+    </div>
 </div>
 
 <table class="table table-sm table-striped mt-2">
@@ -15,6 +28,7 @@
         <tr>
             <th>应用</th>
             <th>版本</th>
+            <th>包类型</th>
             <th>上传时间</th>
             <th>包大小</th>
             <th>Sha256</th>
@@ -27,6 +41,23 @@
             <tr>
                 <td>@r.AppKey</td>
                 <td>@r.Version</td>
+                <td>
+                    @switch ((ReleasePackageType)r.PackageType)
+                    {
+                        case ReleasePackageType.Frontend:
+                            <span class="badge bg-info">前端包</span>
+                            break;
+                        case ReleasePackageType.Backend:
+                            <span class="badge bg-primary">后端包</span>
+                            break;
+                        case ReleasePackageType.Database:
+                            <span class="badge bg-warning">数据库包</span>
+                            break;
+                        default:
+                            <span class="badge bg-secondary">未知</span>
+                            break;
+                    }
+                </td>
                 <td>@r.UploadedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
                 <td>@(r.PackageSize?.ToString() ?? "-")</td>
                 <td style="max-width:220px; word-break:break-all;">@r.PackageSha256</td>

@@ -14,6 +14,6 @@ public class IndexModel : PageModel
 
     public async Task OnGetAsync()
     {
-        Items = await _db.RelApps.OrderBy(x => x.AppKey).ToListAsync();
+        Items = await _db.RelApps.AsNoTracking().OrderBy(x => x.AppKey).ToListAsync();
     }
 }

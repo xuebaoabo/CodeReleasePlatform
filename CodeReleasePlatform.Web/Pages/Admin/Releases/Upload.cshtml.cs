@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Releases;
 
+// 上传版本包并落库。
 public class UploadModel : PageModel
 {
     private readonly ReleaseDbContext _db;
@@ -22,12 +23,17 @@ public class UploadModel : PageModel
     }
 
     public SelectList AppOptions { get; set; } = default!;
+    public SelectList PackageTypeOptions { get; set; } = default!;
     public string? ResultMessage { get; set; }
 
+    // 上传表单模型。
     public class InputModel
     {
         [Required]
         public long AppId { get; set; }
+
+        [Range(1, 3)]
+        public int PackageType { get; set; } = (int)ReleasePackageType.Backend;
 
         [Required, StringLength(64)]
         public string Version { get; set; } = "";
@@ -40,11 +46,18 @@ public class UploadModel : PageModel
 
     [BindProperty] public InputModel Input { get; set; } = new();
 
-    public async Task OnGetAsync() => await LoadAppsAsync();
+    // 初始化下拉数据。
+    public async Task OnGetAsync()
+    {
+        await LoadAppsAsync();
+        LoadPackageTypes();
+    }
 
+    // 处理上传：保存 zip 到磁盘并写 rel_release。
     public async Task<IActionResult> OnPostAsync()
     {
         await LoadAppsAsync();
+        LoadPackageTypes();
 
         if (!ModelState.IsValid) return Page();
 
@@ -108,6 +121,7 @@ public class UploadModel : PageModel
             AppId = Input.AppId,
             Version = version,
             ManifestJson = Input.ManifestJson,
+            PackageType = Input.PackageType,
             PackagePath = fullPath,
             PackageSha256 = sha256,
             PackageSize = size,
@@ -123,6 +137,7 @@ public class UploadModel : PageModel
         return Page();
     }
 
+    // 加载应用下拉。
     private async Task LoadAppsAsync()
     {
         var apps = await _db.RelApps
@@ -132,5 +147,18 @@ public class UploadModel : PageModel
             .ToListAsync();
 
         AppOptions = new SelectList(apps, "Id", "Display");
+    }
+
+    // 固定包类型下拉。
+    private void LoadPackageTypes()
+    {
+        var items = new[]
+        {
+            new { Value = (int)ReleasePackageType.Frontend, Text = "前端包" },
+            new { Value = (int)ReleasePackageType.Backend, Text = "后端包" },
+            new { Value = (int)ReleasePackageType.Database, Text = "数据库包" }
+        };
+
+        PackageTypeOptions = new SelectList(items, "Value", "Text", Input.PackageType);
     }
 }

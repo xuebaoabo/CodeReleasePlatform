@@ -1,0 +1,199 @@
+@charset "utf-8";
+
+.admin-shell {
+  background: #f5f7fb;
+  color: #1f2937;
+}
+
+.admin-shell .page {
+  min-height: 100vh;
+}
+
+.admin-shell .navbar {
+  background: #ffffff;
+  border-bottom: 1px solid #e6ebf2;
+}
+
+.admin-shell .navbar-vertical {
+  width: 260px;
+  border-right: 1px solid #e6ebf2;
+  background: #ffffff;
+}
+
+.admin-shell .navbar-vertical .navbar-brand {
+  display: flex;
+  align-items: center;
+  padding: 1rem 1.25rem;
+  gap: 0.5rem;
+}
+
+.admin-shell .brand-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #2f7af8 0%, #5aa2ff 100%);
+  color: #fff;
+  font-size: 0.85rem;
+  letter-spacing: 0.08em;
+}
+
+.admin-shell .sidebar-section-title {
+  padding: 0.4rem 1.1rem 0.25rem;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.admin-shell .navbar-vertical .nav-link {
+  padding: 0.5rem 1.1rem;
+  border-radius: 10px;
+  margin: 0.06rem 0.6rem;
+  color: #334155;
+}
+
+.admin-shell .navbar-vertical .nav-link:hover {
+  background: #f1f5f9;
+  color: #1e293b;
+}
+
+.admin-shell .navbar-vertical .nav-link.active {
+  background: #e8f0ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.admin-shell .navbar-vertical .nav-link-icon {
+  margin-right: 0.5rem;
+  color: inherit;
+}
+
+.admin-shell .navbar-vertical .nav-sm .nav-link {
+  margin-left: 1.6rem;
+  padding-left: 0.9rem;
+  font-size: 0.9rem;
+}
+
+.admin-shell .page-wrapper {
+  background: #f5f7fb;
+}
+
+.admin-shell .page-header {
+  background: #f5f7fb;
+  padding-top: 0.9rem;
+  padding-bottom: 0.35rem;
+}
+
+.admin-shell .topbar-title {
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.admin-shell .admin-content {
+  padding-bottom: 2rem;
+}
+
+.admin-shell .page-body {
+  padding-top: 0.5rem;
+}
+
+.admin-shell .card {
+  border: 1px solid #e6ebf2;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
+}
+
+.admin-shell .card-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.admin-shell .card-subtitle {
+  font-size: 0.8rem;
+  color: #94a3b8;
+}
+
+.admin-shell .kpi-value {
+  font-size: 1.8rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.admin-shell .kpi-trend {
+  font-size: 0.8rem;
+  color: #10b981;
+}
+
+.admin-shell .table thead th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+}
+
+.admin-shell .table.table-vcenter > :not(caption) > * > * {
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.admin-shell .table tbody td {
+  vertical-align: middle;
+}
+
+@media (max-width: 991.98px) {
+  .admin-shell .navbar-vertical {
+    width: 100%;
+  }
+}
+.admin-shell .navbar-vertical .navbar-nav + .sidebar-section-title {
+  margin-top: 0.3rem;
+}
+
+.admin-shell .navbar-vertical .navbar-collapse {
+  padding-top: 0.15rem;
+}
+
+.admin-shell .navbar-vertical .navbar-nav {
+  margin: 0;
+  padding: 0;
+}
+
+.admin-shell .navbar-vertical .navbar-nav .nav-item {
+  margin: 0;
+}
+
+.admin-shell .navbar-vertical.navbar-expand-lg .navbar-nav {
+  max-height: 50px;
+}
+
+.admin-shell .topbar-crumbs {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.admin-shell .topbar-crumbs .breadcrumb {
+  flex-wrap: nowrap;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-shell .topbar-crumbs .breadcrumb-item {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-shell .topbar-title {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
