@@ -1,0 +1,48 @@
+@page "/Admin/Starters/Edit"
+@model CodeReleasePlatform.Web.Pages.Admin.Starters.EditModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "编辑启动器包";
+}
+
+<div class="d-flex justify-content-between align-items-center">
+    <h4>编辑启动器包</h4>
+    <a class="btn btn-outline-secondary btn-sm" href="/Admin/Starters">返回列表</a>
+</div>
+
+<form class="card mt-3" method="post" enctype="multipart/form-data">
+    <div class="card-body">
+        <input type="hidden" asp-for="Input.Id" />
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">名称</label>
+                <input class="form-control" asp-for="Input.Name" />
+                <span class="text-danger" asp-validation-for="Input.Name"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">备注</label>
+                <input class="form-control" asp-for="Input.Description" />
+                <span class="text-danger" asp-validation-for="Input.Description"></span>
+            </div>
+            <div class="col-md-12">
+                <label class="form-label">替换启动器 zip（可选）</label>
+                <input class="form-control" type="file" asp-for="Input.ZipFile" />
+                <span class="text-danger" asp-validation-for="Input.ZipFile"></span>
+            </div>
+            @if (Model.Starter != null)
+            {
+                <div class="col-12">
+                    <div class="text-muted small">当前路径：@Model.Starter.PackagePath</div>
+                </div>
+            }
+        </div>
+    </div>
+    <div class="card-footer d-flex gap-2">
+        <button class="btn btn-primary" type="submit">保存</button>
+        <a class="btn btn-outline-secondary" href="/Admin/Starters">取消</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

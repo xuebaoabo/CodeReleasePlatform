@@ -1,4 +1,4 @@
-using CodeReleasePlatform.Web.Data;
+﻿using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
 using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -20,6 +20,12 @@ public class IndexModel : PageModel
         _deploymentService = deploymentService;
     }
 
+    [BindProperty(SupportsGet = true)]
+    public long? AppId { get; set; }
+
+    public string? AppTitle { get; set; }
+
+    public List<AppCard> Apps { get; set; } = new();
     public List<EnvironmentCard> Environments { get; set; } = new();
 
     // 环境卡片视图模型。
@@ -38,18 +44,50 @@ public class IndexModel : PageModel
         public string StatusBadge { get; set; } = "";
     }
 
+    public class AppCard
+    {
+        public long AppId { get; set; }
+        public string AppKey { get; set; } = "";
+        public string AppName { get; set; } = "";
+        public string? FrontendVersion { get; set; }
+        public string? BackendVersion { get; set; }
+        public long? FrontendDeploymentId { get; set; }
+        public long? BackendDeploymentId { get; set; }
+        public int? FrontendStatus { get; set; }
+        public int? BackendStatus { get; set; }
+        public string FrontendStatusBadge { get; set; } = "";
+        public string BackendStatusBadge { get; set; } = "";
+    }
+
     [BindProperty]
     public long StopDeploymentId { get; set; }
 
     [BindProperty]
     public long RunDeploymentId { get; set; }
 
+    [BindProperty]
+    public long RunAppId { get; set; }
+
+    [BindProperty]
+    public long DeleteEnvId { get; set; }
+
     // 加载已部署环境列表。
     public async Task OnGetAsync()
     {
-        var envs = await _db.RelEnvironments
+        if (!AppId.HasValue || AppId.Value <= 0)
+        {
+            await LoadAppCardsAsync();
+            return;
+        }
+
+        var app = await _db.RelApps.AsNoTracking().FirstOrDefaultAsync(x => x.Id == AppId.Value);
+        AppTitle = app == null ? null : $"{app.AppKey} - {app.Name}";
+
+        var envQuery = _db.RelEnvironments
             .AsNoTracking()
-            .Where(e => e.RelDeployments.Any())
+            .Where(e => e.IsEnabled && e.RelDeployments.Any() && e.AppId == AppId.Value);
+
+        var envs = await envQuery
             .Select(e => new EnvironmentCard
             {
                 EnvId = e.Id,
@@ -108,11 +146,146 @@ public class IndexModel : PageModel
     {
         if (StopDeploymentId <= 0)
         {
-            return RedirectToPage();
+            return RedirectToIndex();
         }
 
         await _deploymentService.StopDeploymentAsync(StopDeploymentId);
-        return RedirectToPage();
+        return RedirectToIndex();
+    }
+
+    public async Task<IActionResult> OnPostDeleteAppEnvsAsync()
+    {
+        if (RunAppId <= 0)
+        {
+            return RedirectToIndex();
+        }
+
+        var envs = await _db.RelEnvironments
+            .Where(x => x.AppId == RunAppId && x.IsEnabled)
+            .ToListAsync();
+
+        if (envs.Count == 0)
+        {
+            return RedirectToIndex();
+        }
+
+        foreach (var env in envs)
+        {
+            env.IsEnabled = false;
+        }
+
+        await _db.SaveChangesAsync();
+        return RedirectToIndex();
+    }
+
+    private IActionResult RedirectToIndex()
+    {
+        return AppId.HasValue && AppId.Value > 0
+            ? RedirectToPage(new { AppId })
+            : RedirectToPage();
+    }
+
+    private async Task StartDeploymentAsync(RelDeployment deployment)
+    {
+        var deployPath = deployment.DeployPath;
+        if (string.IsNullOrWhiteSpace(deployPath) || !Directory.Exists(deployPath))
+        {
+            return;
+        }
+
+        if (deployment.Release.PackageType == (int)ReleasePackageType.Frontend)
+        {
+            if (string.IsNullOrWhiteSpace(deployment.NginxExePath))
+            {
+                return;
+            }
+
+            await _deploymentService.StartExistingFrontendAsync(deployment.Release, deployment.Env, deployment, deployPath);
+            return;
+        }
+
+        var startCommand = string.IsNullOrWhiteSpace(deployment.StartCommand)
+            ? deployment.Env.StartCommand
+            : deployment.StartCommand;
+
+        if (string.IsNullOrWhiteSpace(startCommand))
+        {
+            return;
+        }
+
+        await _deploymentService.StartExistingAsync(deployment.Release, deployment.Env, deployment, deployPath, startCommand);
+    }
+
+    private async Task LoadAppCardsAsync()
+    {
+        var apps = await _db.RelApps
+            .AsNoTracking()
+            .Where(a => a.RelReleases.Any(r => r.RelDeployments.Any(d => d.Env.IsEnabled)))
+            .OrderBy(a => a.AppKey)
+            .Select(a => new AppCard
+            {
+                AppId = a.Id,
+                AppKey = a.AppKey,
+                AppName = a.Name
+            })
+            .ToListAsync();
+
+        var appIds = apps.Select(a => a.AppId).ToList();
+        if (appIds.Count == 0)
+        {
+            Apps = apps;
+            return;
+        }
+
+        var latestIds = await _db.RelDeployments
+            .AsNoTracking()
+            .Include(d => d.Release)
+            .Include(d => d.Env)
+            .Where(d => appIds.Contains(d.Release.AppId) && d.Env.IsEnabled)
+            .GroupBy(d => new { d.Release.AppId, d.Env.EnvScope })
+            .Select(g => new { g.Key.AppId, g.Key.EnvScope, DeploymentId = g.Max(x => x.Id) })
+            .ToListAsync();
+
+        var idList = latestIds.Select(x => x.DeploymentId).ToList();
+        var latestDeployments = await _db.RelDeployments
+            .AsNoTracking()
+            .Include(d => d.Release)
+            .Include(d => d.Env)
+            .Where(d => idList.Contains(d.Id))
+            .Select(d => new
+            {
+                d.Id,
+                AppId = d.Release.AppId,
+                EnvScope = d.Env.EnvScope,
+                d.Status,
+                d.Release.Version
+            })
+            .ToListAsync();
+
+        var latest = latestDeployments.ToDictionary(
+            x => (x.AppId, x.EnvScope),
+            x => (x.Status, x.Version, x.Id));
+
+        foreach (var app in apps)
+        {
+            if (latest.TryGetValue((app.AppId, (int)EnvironmentScope.Frontend), out var frontend))
+            {
+                app.FrontendVersion = frontend.Version;
+                app.FrontendDeploymentId = frontend.Id;
+                app.FrontendStatus = frontend.Status;
+                app.FrontendStatusBadge = BuildStatusBadge(frontend.Status);
+            }
+
+            if (latest.TryGetValue((app.AppId, (int)EnvironmentScope.Backend), out var backend))
+            {
+                app.BackendVersion = backend.Version;
+                app.BackendDeploymentId = backend.Id;
+                app.BackendStatus = backend.Status;
+                app.BackendStatusBadge = BuildStatusBadge(backend.Status);
+            }
+        }
+
+        Apps = apps;
     }
 
     // 手动启动最新部署版本。
@@ -120,7 +293,7 @@ public class IndexModel : PageModel
     {
         if (RunDeploymentId <= 0)
         {
-            return RedirectToPage();
+            return RedirectToIndex();
         }
 
         var deployment = await _db.RelDeployments
@@ -130,39 +303,71 @@ public class IndexModel : PageModel
             .FirstOrDefaultAsync(d => d.Id == RunDeploymentId);
         if (deployment == null)
         {
-            return RedirectToPage();
+            return RedirectToIndex();
         }
 
-        var deployPath = deployment.DeployPath;
-        if (string.IsNullOrWhiteSpace(deployPath) || !Directory.Exists(deployPath))
-        {
-            return RedirectToPage();
-        }
-
-        if (deployment.Release.PackageType == (int)ReleasePackageType.Frontend)
-        {
-            if (string.IsNullOrWhiteSpace(deployment.NginxExePath))
-            {
-                return RedirectToPage();
-            }
-
-            await _deploymentService.StartExistingFrontendAsync(deployment.Release, deployment.Env, deployment, deployPath);
-        }
-        else
-        {
-            var startCommand = string.IsNullOrWhiteSpace(deployment.StartCommand)
-                ? deployment.Env.StartCommand
-                : deployment.StartCommand;
-
-            if (string.IsNullOrWhiteSpace(startCommand))
-            {
-                return RedirectToPage();
-            }
-
-            await _deploymentService.StartExistingAsync(deployment.Release, deployment.Env, deployment, deployPath, startCommand);
-        }
-        return RedirectToPage();
+        await StartDeploymentAsync(deployment);
+        return RedirectToIndex();
     }
+
+
+    // 鎵嬪姩鍚姩鏌愬簲鐢ㄧ殑鍓嶇+鍚庣鏈€鏂伴儴缃层€?
+    public async Task<IActionResult> OnPostRunAppAsync()
+    {
+        if (RunAppId <= 0)
+        {
+            return RedirectToIndex();
+        }
+
+        var latestIds = await _db.RelDeployments
+            .AsNoTracking()
+            .Include(d => d.Release)
+            .Include(d => d.Env)
+            .Where(d => d.Release.AppId == RunAppId)
+            .GroupBy(d => d.Env.EnvScope)
+            .Select(g => g.Max(x => x.Id))
+            .ToListAsync();
+
+        if (latestIds.Count == 0)
+        {
+            return RedirectToIndex();
+        }
+
+        var deployments = await _db.RelDeployments
+            .Include(d => d.Release)
+            .ThenInclude(r => r.App)
+            .Include(d => d.Env)
+            .Where(d => latestIds.Contains(d.Id))
+            .ToListAsync();
+
+        foreach (var deployment in deployments)
+        {
+            await StartDeploymentAsync(deployment);
+        }
+
+        return RedirectToIndex();
+    }
+
+
+    public async Task<IActionResult> OnPostDeleteEnvAsync()
+    {
+        if (DeleteEnvId <= 0)
+        {
+            return RedirectToIndex();
+        }
+
+        var env = await _db.RelEnvironments.FirstOrDefaultAsync(x => x.Id == DeleteEnvId);
+        if (env == null)
+        {
+            return RedirectToIndex();
+        }
+
+        env.IsEnabled = false;
+        await _db.SaveChangesAsync();
+
+        return RedirectToIndex();
+    }
+
 
     // 生成状态徽章 HTML。
     private static string BuildStatusBadge(int status)

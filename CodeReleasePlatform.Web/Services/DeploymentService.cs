@@ -50,7 +50,7 @@ public class DeploymentService
     // 执行后端部署，确保同一应用仅一个版本处于运行态。
     public async Task<DeploymentResult> DeployBackendAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath, string startCommand)
     {
-        await StopRunningDeploymentsAsync(release.AppId);
+        await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
         await _db.SaveChangesAsync();
         var actualDeployPath = PrepareDirectory(deployPath);
         ZipFile.ExtractToDirectory(release.PackagePath, actualDeployPath, overwriteFiles: true);
@@ -78,7 +78,7 @@ public class DeploymentService
     // 执行前端部署：生成 nginx.conf 并启动 nginx。
     public async Task<DeploymentResult> DeployFrontendAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath)
     {
-        await StopRunningDeploymentsAsync(release.AppId);
+        await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
         await _db.SaveChangesAsync();
 
         var actualDeployPath = PrepareDirectory(deployPath);
@@ -114,7 +114,7 @@ public class DeploymentService
     // 启动已部署目录，不做解压覆盖。
     public async Task<DeploymentResult> StartExistingAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath, string startCommand)
     {
-        await StopRunningDeploymentsAsync(release.AppId);
+        await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
         await _db.SaveChangesAsync();
 
         var result = PrepareLogFiles(deployPath);
@@ -139,7 +139,7 @@ public class DeploymentService
     // 启动已部署的前端目录（nginx）。
     public async Task<DeploymentResult> StartExistingFrontendAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath)
     {
-        await StopRunningDeploymentsAsync(release.AppId);
+        await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
         await _db.SaveChangesAsync();
 
         var webRoot = ResolveFrontendRoot(deployPath);
@@ -169,11 +169,13 @@ public class DeploymentService
     }
 
     // 停止同应用下的运行中部署，避免多个版本同时运行。
-    private async Task StopRunningDeploymentsAsync(long appId)
+    private async Task StopRunningDeploymentsAsync(long appId, int envScope)
     {
         var running = await _db.RelDeployments
             .Include(d => d.Release)
-            .Where(d => d.Release.AppId == appId && d.Status == (int)DeploymentStatus.Running)
+            .Where(d => d.Release.AppId == appId
+                && d.Env.EnvScope == envScope
+                && d.Status == (int)DeploymentStatus.Running)
             .ToListAsync();
 
         foreach (var d in running)

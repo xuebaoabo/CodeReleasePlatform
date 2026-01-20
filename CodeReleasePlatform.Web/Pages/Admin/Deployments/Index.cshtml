@@ -3,16 +3,94 @@
 @using CodeReleasePlatform.Web.Models
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "部署管理";
+    var isAppList = !Model.AppId.HasValue || Model.AppId.Value <= 0;
+    var pageTitle = isAppList ? "部署管理" : $"部署管理 - {Model.AppTitle}";
+    ViewData["Title"] = pageTitle;
 }
 
 <div class="card">
     <div class="card-header d-flex align-items-center justify-content-between">
-        <h4 class="card-title mb-0">部署管理</h4>
-        <a class="btn btn-primary btn-sm" href="/Admin/Deployments/Deploy">新增环境</a>
+        <h4 class="card-title mb-0">@pageTitle</h4>
+        <div class="d-flex gap-2">
+            @if (!isAppList)
+            {
+                <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments">返回应用列表</a>
+            }
+            <a class="btn btn-primary btn-sm" href="/Admin/Deployments/Deploy">新增环境</a>
+        </div>
     </div>
     <div class="card-body">
-        @if (Model.Environments.Count == 0)
+        @if (isAppList)
+        {
+            if (Model.Apps.Count == 0)
+            {
+                <div class="text-center text-muted py-5">
+                    <div class="fw-semibold">暂无已部署的应用</div>
+                    <div class="mt-2">
+                        <a class="btn btn-primary btn-sm" href="/Admin/Deployments/Deploy">新增环境</a>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="row g-3">
+                    @foreach (var app in Model.Apps)
+                    {
+                        <div class="col-md-6 col-xl-4">
+                            <div class="card h-100">
+                                <div class="card-body">
+                                    <div class="d-flex align-items-start justify-content-between">
+                                        <div>
+                                            <div class="fw-semibold">
+                                                <a href="/Admin/Deployments?AppId=@app.AppId">@app.AppKey</a>
+                                            </div>
+                                            <div class="text-muted">@app.AppName</div>
+                                        </div>
+                                    </div>
+                                    <div class="mt-3">
+                                        <div class="text-muted">前端</div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div>@(string.IsNullOrWhiteSpace(app.FrontendVersion) ? "-" : app.FrontendVersion)</div>
+                                            @if (!string.IsNullOrWhiteSpace(app.FrontendStatusBadge))
+                                            {
+                                                @Html.Raw(app.FrontendStatusBadge)
+                                            }
+                                        </div>
+                                    </div>
+                                    <div class="mt-2">
+                                        <div class="text-muted">后端</div>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <div>@(string.IsNullOrWhiteSpace(app.BackendVersion) ? "-" : app.BackendVersion)</div>
+                                            @if (!string.IsNullOrWhiteSpace(app.BackendStatusBadge))
+                                            {
+                                                @Html.Raw(app.BackendStatusBadge)
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="card-footer bg-transparent">
+                                    <div class="d-flex gap-2">
+                                        <form method="post" asp-page-handler="RunApp">
+                                            <input type="hidden" name="RunAppId" value="@app.AppId" />
+                                            <button class="btn btn-outline-primary btn-sm" type="submit">运行</button>
+                                        </form>
+                                        <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments?AppId=@app.AppId">查看</a>
+                                    </div>
+                                    <div class="d-flex gap-2 mt-2">
+                                        <form method="post" asp-page-handler="DeleteAppEnvs"
+                                              onsubmit="return confirm('确认删除该应用的所有环境？历史部署记录将保留。');">
+                                            <input type="hidden" name="RunAppId" value="@app.AppId" />
+                                            <button class="btn btn-outline-danger btn-sm" type="submit">删除应用环境</button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        }
+        else if (Model.Environments.Count == 0)
         {
             <div class="text-center text-muted py-5">
                 <div class="fw-semibold">暂无已部署环境</div>
@@ -32,9 +110,15 @@
                                 <div class="d-flex align-items-start justify-content-between">
                                     <div>
                                         <div class="fw-semibold">
-                                            <a href="/Admin/Deployments/Deploy?EnvId=@env.EnvId">@env.EnvName</a>
+                                            <a href="/Admin/Deployments/Deploy?EnvId=@env.EnvId&Edit=1">@env.EnvName</a>
                                         </div>
                                         <div class="text-muted">@env.EnvKey</div>
+                                        <form method="post" asp-page-handler="DeleteEnv" class="mt-2"
+                                              onsubmit="return confirm('确认删除该环境？历史部署记录将保留。');">
+                                            <input type="hidden" name="AppId" value="@Model.AppId" />
+                                            <input type="hidden" name="DeleteEnvId" value="@env.EnvId" />
+                                            <button class="btn btn-outline-danger btn-sm" type="submit">删除环境</button>
+                                        </form>
                                     </div>
                                     <div class="d-flex gap-2">
                                         @if (!string.IsNullOrWhiteSpace(env.ScopeBadge))
@@ -65,6 +149,7 @@
                                     @if (env.LastDeploymentId.HasValue && env.LastStatus != (int)DeploymentStatus.Running)
                                     {
                                         <form method="post" asp-page-handler="Run">
+                                            <input type="hidden" name="AppId" value="@Model.AppId" />
                                             <input type="hidden" name="RunDeploymentId" value="@env.LastDeploymentId.Value" />
                                             <button class="btn btn-outline-primary btn-sm" type="submit">运行</button>
                                         </form>
@@ -76,6 +161,7 @@
                                     @if (env.LastDeploymentId.HasValue && env.LastStatus == (int)DeploymentStatus.Running)
                                     {
                                         <form method="post" asp-page-handler="Stop">
+                                            <input type="hidden" name="AppId" value="@Model.AppId" />
                                             <input type="hidden" name="StopDeploymentId" value="@env.LastDeploymentId.Value" />
                                             <button class="btn btn-outline-danger btn-sm" type="submit" onclick="return confirm('确认停止当前运行版本？');">停止</button>
                                         </form>

@@ -1,0 +1,78 @@
+@page "/Admin/Installers/Create"
+@model CodeReleasePlatform.Web.Pages.Admin.Installers.CreateModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "生成安装器";
+}
+
+<div class="d-flex justify-content-between align-items-center">
+    <h4>生成安装器</h4>
+    <a class="btn btn-outline-secondary btn-sm" href="/Admin/Installers">返回列表</a>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.ResultMessage))
+{
+    <div class="alert alert-success mt-3">@Model.ResultMessage</div>
+}
+<div class="text-danger mt-3" asp-validation-summary="All"></div>
+
+<form method="get" class="card mt-3">
+    <div class="card-body">
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">应用</label>
+                <select class="form-select" name="appId" asp-items="Model.AppOptions" onchange="this.form.submit()"></select>
+            </div>
+        </div>
+    </div>
+</form>
+
+<form class="card mt-3" method="post">
+    <div class="card-body">
+        <input type="hidden" asp-for="Input.AppId" />
+        <div class="row g-3">
+            <div class="col-md-6">
+                <label class="form-label">安装根目录名称</label>
+                <input class="form-control" asp-for="Input.InstallRootName" placeholder="例如：FPV" />
+                <span class="text-danger" asp-validation-for="Input.InstallRootName"></span>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">前端包版本</label>
+                <select class="form-select" asp-for="Input.FrontReleaseId" asp-items="Model.FrontReleaseOptions"></select>
+                <span class="text-danger" asp-validation-for="Input.FrontReleaseId"></span>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">后端包版本</label>
+                <select class="form-select" asp-for="Input.BackReleaseId" asp-items="Model.BackReleaseOptions"></select>
+                <span class="text-danger" asp-validation-for="Input.BackReleaseId"></span>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">启动器包</label>
+                <select class="form-select" asp-for="Input.StarterPackageId" asp-items="Model.StarterPackageOptions"></select>
+                <span class="text-danger" asp-validation-for="Input.StarterPackageId"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">桌面快捷方式标题</label>
+                <input class="form-control" asp-for="Input.ShortcutTitle" placeholder="例如：FPV" />
+                <span class="text-danger" asp-validation-for="Input.ShortcutTitle"></span>
+            </div>
+            <div class="col-12">
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" asp-for="Input.AutoGenerateStartConfig" />
+                    <label class="form-check-label" asp-for="Input.AutoGenerateStartConfig">根据选择版本自动生成 start.config.json</label>
+                </div>
+                <label class="form-label">start.config.json</label>
+                <textarea class="form-control" rows="12" asp-for="Input.StartConfigJson"></textarea>
+                <span class="text-danger" asp-validation-for="Input.StartConfigJson"></span>
+            </div>
+        </div>
+    </div>
+    <div class="card-footer d-flex gap-2">
+        <button class="btn btn-primary" type="submit">生成</button>
+        <a class="btn btn-outline-secondary" href="/Admin/Installers">取消</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -28,10 +28,18 @@ public class DeployModel : PageModel
     [BindProperty(SupportsGet = true)]
     public long? EnvId { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public bool Edit { get; set; }
+
     public SelectList AppOptions { get; set; } = default!;
     public SelectList ReleaseOptions { get; set; } = default!;
     public SelectList EnvOptions { get; set; } = default!;
     public string? ResultMessage { get; set; }
+
+    [BindProperty]
+    public long CurrentDeploymentId { get; set; }
+
+    public bool IsEdit => Edit || (EnvId.HasValue && !AppId.HasValue);
 
     // 部署表单模型。
     public class InputModel
@@ -87,13 +95,23 @@ public class DeployModel : PageModel
     // 加载下拉与默认值。
     public async Task OnGetAsync()
     {
-        await LoadOptionsAsync();
+        if (!Edit && EnvId.HasValue && !AppId.HasValue)
+        {
+            Edit = true;
+        }
+        await LoadOptionsAsync(hydrateDefaults: true);
     }
 
     // 执行部署。
     public async Task<IActionResult> OnPostAsync()
     {
-        await LoadOptionsAsync();
+        var isEdit = IsEdit;
+        await LoadOptionsAsync(hydrateDefaults: false);
+
+        if (isEdit)
+        {
+            return await SaveEditAsync();
+        }
 
         if (!ModelState.IsValid)
         {
@@ -200,18 +218,24 @@ public class DeployModel : PageModel
     }
 
     // 加载应用/版本/环境下拉。
-    private async Task LoadOptionsAsync()
+    private async Task LoadOptionsAsync(bool hydrateDefaults)
     {
+        if (hydrateDefaults && IsEdit)
+        {
+            await HydrateExistingAsync();
+        }
+
         var apps = await _db.RelApps
             .AsNoTracking()
             .OrderBy(x => x.AppKey)
             .Select(x => new { x.Id, Display = x.AppKey + " - " + x.Name })
             .ToListAsync();
-        AppOptions = new SelectList(apps, "Id", "Display", AppId);
+        var selectedAppId = AppId ?? (Input.AppId > 0 ? Input.AppId : (long?)null);
+        AppOptions = new SelectList(apps, "Id", "Display", selectedAppId);
 
-        if (!Input.AppId.Equals(default(long)) || AppId.HasValue)
+        if (selectedAppId.HasValue)
         {
-            Input.AppId = AppId ?? Input.AppId;
+            Input.AppId = selectedAppId.Value;
         }
 
         var appId = Input.AppId;
@@ -219,7 +243,8 @@ public class DeployModel : PageModel
         {
             var releases = await _db.RelReleases
                 .AsNoTracking()
-                .Where(r => r.AppId == appId)
+                .Where(r => r.AppId == appId
+                    && r.PackageType != (int)ReleasePackageType.Database)
                 .OrderByDescending(r => r.Id)
                 .Select(r => new
                 {
@@ -249,7 +274,7 @@ public class DeployModel : PageModel
             .OrderBy(x => x.EnvKey)
             .Select(x => new { x.Id, Display = x.EnvKey + " - " + x.Name })
             .ToListAsync();
-        EnvOptions = new SelectList(envs, "Id", "Display", EnvId);
+        EnvOptions = new SelectList(envs, "Id", "Display", Input.EnvId ?? EnvId);
 
         Input.EnvId = EnvId ?? Input.EnvId;
 
@@ -270,7 +295,10 @@ public class DeployModel : PageModel
                     Input.EnvName = env.Name;
                     Input.BaseUrl = env.BaseUrl;
                     Input.DeployRoot = env.DeployRoot;
-                    Input.StartCommand = env.StartCommand;
+                    if (string.IsNullOrWhiteSpace(Input.StartCommand))
+                    {
+                        Input.StartCommand = env.StartCommand;
+                    }
                 }
             }
         }
@@ -285,6 +313,18 @@ public class DeployModel : PageModel
                 .FirstOrDefaultAsync();
             if (last != null && last.Release.AppId == Input.AppId)
             {
+                if (Input.ReleaseId <= 0)
+                {
+                    Input.ReleaseId = last.ReleaseId;
+                }
+                if (string.IsNullOrWhiteSpace(Input.DeployPath))
+                {
+                    Input.DeployPath = last.DeployPath;
+                }
+                if (string.IsNullOrWhiteSpace(Input.PublicUrl))
+                {
+                    Input.PublicUrl = last.PublicUrl;
+                }
                 if (string.IsNullOrWhiteSpace(Input.NginxExePath))
                 {
                     Input.NginxExePath = last.NginxExePath;
@@ -309,6 +349,10 @@ public class DeployModel : PageModel
                 {
                     Input.BackendPort = last.BackendPort;
                 }
+                if (string.IsNullOrWhiteSpace(Input.StartCommand))
+                {
+                    Input.StartCommand = last.StartCommand;
+                }
             }
         }
 
@@ -316,6 +360,130 @@ public class DeployModel : PageModel
         {
             Input.NginxConfText = DefaultNginxTemplate();
         }
+    }
+
+    private async Task HydrateExistingAsync()
+    {
+        if (!EnvId.HasValue)
+        {
+            return;
+        }
+
+        var env = await _db.RelEnvironments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == EnvId.Value);
+        if (env == null)
+        {
+            return;
+        }
+
+        AppId = env.AppId;
+        Input.AppId = env.AppId ?? 0;
+        Input.EnvId = env.Id;
+        Input.EnvKey = env.EnvKey;
+        Input.EnvName = env.Name;
+        Input.BaseUrl = env.BaseUrl;
+        Input.DeployRoot = env.DeployRoot;
+        Input.StartCommand = env.StartCommand;
+
+        var last = await _db.RelDeployments
+            .AsNoTracking()
+            .Where(d => d.EnvId == env.Id)
+            .OrderByDescending(d => d.Id)
+            .FirstOrDefaultAsync();
+        if (last == null)
+        {
+            return;
+        }
+
+        CurrentDeploymentId = last.Id;
+        Input.ReleaseId = last.ReleaseId;
+        Input.DeployPath = last.DeployPath;
+        Input.PublicUrl = last.PublicUrl;
+        Input.BackendPort = last.BackendPort;
+        Input.BackendHost = last.BackendHost;
+        Input.FrontendHost = last.FrontendHost;
+        Input.FrontendPort = last.FrontendPort;
+        Input.NginxExePath = last.NginxExePath;
+        Input.NginxConfText = last.NginxConfText;
+
+        if (!string.IsNullOrWhiteSpace(last.StartCommand))
+        {
+            Input.StartCommand = last.StartCommand;
+        }
+    }
+
+    private async Task<IActionResult> SaveEditAsync()
+    {
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        if (!Input.EnvId.HasValue)
+        {
+            ModelState.AddModelError("Input.EnvId", "环境不存在。");
+            return Page();
+        }
+
+        if (Input.AppId <= 0)
+        {
+            ModelState.AddModelError("Input.AppId", "应用不能为空。");
+            return Page();
+        }
+
+        if (string.IsNullOrWhiteSpace(Input.EnvKey) || string.IsNullOrWhiteSpace(Input.EnvName))
+        {
+            ModelState.AddModelError("Input.EnvKey", "请填写环境键与名称。");
+            return Page();
+        }
+
+        var env = await _db.RelEnvironments.FirstOrDefaultAsync(x => x.Id == Input.EnvId.Value);
+        if (env == null)
+        {
+            ModelState.AddModelError("Input.EnvId", "环境不存在。");
+            return Page();
+        }
+
+        if (env.AppId != Input.AppId)
+        {
+            ModelState.AddModelError("Input.EnvId", "环境与应用不匹配。");
+            return Page();
+        }
+
+        env.EnvKey = Input.EnvKey.Trim();
+        env.Name = Input.EnvName.Trim();
+        env.BaseUrl = Input.BaseUrl?.Trim();
+        env.DeployRoot = Input.DeployRoot?.Trim();
+        env.StartCommand = Input.StartCommand?.Trim();
+
+        RelDeployment? deployment = null;
+        if (CurrentDeploymentId > 0)
+        {
+            deployment = await _db.RelDeployments.FirstOrDefaultAsync(d => d.Id == CurrentDeploymentId && d.EnvId == env.Id);
+        }
+        if (deployment == null)
+        {
+            deployment = await _db.RelDeployments
+                .OrderByDescending(d => d.Id)
+                .FirstOrDefaultAsync(d => d.EnvId == env.Id);
+        }
+
+        if (deployment != null)
+        {
+            deployment.DeployPath = Input.DeployPath?.Trim();
+            deployment.PublicUrl = Input.PublicUrl?.Trim();
+            deployment.BackendHost = Input.BackendHost?.Trim();
+            deployment.BackendPort = Input.BackendPort;
+            deployment.FrontendHost = Input.FrontendHost?.Trim();
+            deployment.FrontendPort = Input.FrontendPort;
+            deployment.NginxExePath = Input.NginxExePath?.Trim();
+            deployment.NginxConfText = Input.NginxConfText;
+            deployment.StartCommand = Input.StartCommand?.Trim();
+        }
+
+        await _db.SaveChangesAsync();
+        return RedirectToPage("/Admin/Deployments/Index");
     }
 
     // 解析环境：选择已有或创建新环境。

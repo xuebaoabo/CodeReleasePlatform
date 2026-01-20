@@ -15,12 +15,39 @@
 ## rel_release（版本包）
 - id: 主键
 - app_id: 所属应用 ID（FK）
-- version: 版本号
+- version: 版本号（同应用内按 package_type 区分）
 - manifest_json: 包清单/扩展信息（JSON）
 - package_type: 包类型（1=Frontend, 2=Backend, 3=Database）
 - package_path: 包文件存储路径
 - package_sha256: 包文件哈希（SHA256）
 - package_size: 包文件大小（字节）
+- uploaded_by: 上传人
+- uploaded_at: 上传时间
+- is_deleted: 软删除标记
+- rv: 行版本（并发控制）
+
+## rel_installer_package（安装器包）
+- id: 主键
+- app_id: 所属应用 ID（FK）
+- front_release_id: 前端包版本 ID（FK）
+- back_release_id: 后端包版本 ID（FK）
+- start_package_id: 启动器包 ID（FK）
+- manifest_json: 安装清单与启动配置（JSON）
+- package_path: 安装器包存储路径
+- package_sha256: 安装器包哈希（SHA256）
+- package_size: 安装器包大小（字节）
+- generated_by: 生成者
+- generated_at: 生成时间
+- is_deleted: 软删除标记
+- rv: 行版本（并发控制）
+
+## rel_starter_package（启动器包）
+- id: 主键
+- name: 启动器名称
+- description: 备注
+- package_path: 包存储路径
+- package_sha256: 包哈希（SHA256）
+- package_size: 包大小（字节）
 - uploaded_by: 上传人
 - uploaded_at: 上传时间
 - is_deleted: 软删除标记

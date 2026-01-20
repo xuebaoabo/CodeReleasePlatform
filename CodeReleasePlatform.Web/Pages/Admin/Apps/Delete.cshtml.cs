@@ -34,8 +34,50 @@ public class DeleteModel : PageModel
 
         try
         {
+            await using var tx = await _db.Database.BeginTransactionAsync();
+
+            var releases = await _db.RelReleases
+                .Where(r => r.AppId == e.Id)
+                .ToListAsync();
+
+            var envs = await _db.RelEnvironments
+                .Where(x => x.AppId == e.Id)
+                .ToListAsync();
+
+            var installerPackages = await _db.RelInstallerPackages
+                .Where(x => x.AppId == e.Id)
+                .ToListAsync();
+
+            var releaseIds = releases.Select(x => x.Id).ToList();
+            var envIds = envs.Select(x => x.Id).ToList();
+
+            var deployments = await _db.RelDeployments
+                .Where(d => releaseIds.Contains(d.ReleaseId) || envIds.Contains(d.EnvId))
+                .ToListAsync();
+
+            if (deployments.Count > 0)
+            {
+                _db.RelDeployments.RemoveRange(deployments);
+            }
+
+            if (installerPackages.Count > 0)
+            {
+                _db.RelInstallerPackages.RemoveRange(installerPackages);
+            }
+
+            if (releases.Count > 0)
+            {
+                _db.RelReleases.RemoveRange(releases);
+            }
+
+            if (envs.Count > 0)
+            {
+                _db.RelEnvironments.RemoveRange(envs);
+            }
+
             _db.RelApps.Remove(e);
             await _db.SaveChangesAsync();
+            await tx.CommitAsync();
             return Redirect("/Admin/Apps");
         }
         catch (DbUpdateException)

@@ -6,7 +6,9 @@
     var isApps = path.StartsWith("/admin/apps");
     var isDicts = path.StartsWith("/admin/dicts");
     var isDeployments = path.StartsWith("/admin/deployments");
-    var isBusinessOpen = isApps || isDicts || isDeployments;
+    var isInstallers = path.StartsWith("/admin/installers");
+    var isStarters = path.StartsWith("/admin/starters");
+    var isBusinessOpen = isApps || isDicts || isDeployments || isInstallers || isStarters;
 }
 
 @section Styles {
@@ -66,6 +68,12 @@
                                 </li>
                                 <li class="nav-item">
                                     <a class="nav-link @(isDeployments ? "active" : "")" href="/Admin/Deployments">部署管理</a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link @(isStarters ? "active" : "")" href="/Admin/Starters">启动器包</a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link @(isInstallers ? "active" : "")" href="/Admin/Installers">安装器包</a>
                                 </li>
                             </ul>
                         </div>
@@ -128,4 +136,6 @@
     @RenderBody()
 </div>
 
-@RenderSection("Scripts", required: false)
+@section Scripts {
+    @RenderSection("Scripts", required: false)
+}

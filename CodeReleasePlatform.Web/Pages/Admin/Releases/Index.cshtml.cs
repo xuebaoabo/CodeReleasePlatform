@@ -22,6 +22,7 @@ public class IndexModel : PageModel
     // 列表行视图模型。
     public class Row
     {
+        public long Id { get; set; }
         public string AppKey { get; set; } = "";
         public string Version { get; set; } = "";
         public DateTime UploadedAt { get; set; }
@@ -45,6 +46,7 @@ public class IndexModel : PageModel
         var query =
             from r in _db.RelReleases.AsNoTracking()
             join a in _db.RelApps.AsNoTracking() on r.AppId equals a.Id
+            where !r.IsDeleted
             select new { r, a };
 
         if (AppId.HasValue)
@@ -56,6 +58,7 @@ public class IndexModel : PageModel
             .OrderByDescending(x => x.r.Id)
             .Select(x => new Row
             {
+                Id = x.r.Id,
                 AppKey = x.a.AppKey,
                 Version = x.r.Version,
                 UploadedAt = x.r.UploadedAt,
@@ -66,5 +69,19 @@ public class IndexModel : PageModel
             })
             .Take(200)
             .ToListAsync();
+    }
+
+    public async Task<IActionResult> OnPostDeleteAsync(long id)
+    {
+        var release = await _db.RelReleases.FirstOrDefaultAsync(x => x.Id == id);
+        if (release == null)
+        {
+            return RedirectToPage(new { appId = AppId });
+        }
+
+        release.IsDeleted = true;
+        await _db.SaveChangesAsync();
+
+        return RedirectToPage(new { appId = AppId });
     }
 }

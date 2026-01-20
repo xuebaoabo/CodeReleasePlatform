@@ -1,0 +1,63 @@
+@page "/Admin/Installers"
+@model CodeReleasePlatform.Web.Pages.Admin.Installers.IndexModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "安装器包";
+}
+
+<div class="d-flex justify-content-between align-items-center">
+    <h4>安装器包</h4>
+    <a class="btn btn-primary btn-sm" href="/Admin/Installers/Create?appId=@(Model.AppId ?? 0)">生成安装器</a>
+</div>
+
+<form class="row g-2 align-items-end mt-2" method="get">
+    <div class="col-md-4">
+        <label class="form-label">应用</label>
+        <select class="form-select" asp-for="AppId" asp-items="Model.AppOptions">
+            <option value="">全部应用</option>
+        </select>
+    </div>
+    <div class="col-md-2">
+        <button class="btn btn-outline-secondary w-100" type="submit">筛选</button>
+    </div>
+</form>
+
+<table class="table table-sm table-striped mt-3">
+    <thead>
+        <tr>
+            <th>应用</th>
+            <th>前端版本</th>
+            <th>后端版本</th>
+            <th>启动器</th>
+            <th>生成时间</th>
+            <th>包大小</th>
+            <th>Sha256</th>
+            <th>包路径</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var r in Model.Items)
+        {
+            <tr>
+                <td>@r.AppKey (@r.AppName)</td>
+                <td>@r.FrontVersion</td>
+                <td>@r.BackVersion</td>
+                <td>@r.StartVersion</td>
+                <td>@r.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                <td>@(r.PackageSize?.ToString() ?? "-")</td>
+                <td style="max-width:220px; word-break:break-all;">@r.PackageSha256</td>
+                <td style="max-width:260px; word-break:break-all;">@r.PackagePath</td>
+                <td>
+                    <div class="d-flex gap-2">
+                        <a class="btn btn-sm btn-outline-primary" asp-page="./Index" asp-page-handler="Download" asp-route-id="@r.Id">下载</a>
+                        <form method="post" asp-page-handler="Delete" asp-route-id="@r.Id"
+                              onsubmit="return confirm('确认删除该安装器包吗？');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                        </form>
+                    </div>
+                </td>
+            </tr>
+        }
+    </tbody>
+</table>

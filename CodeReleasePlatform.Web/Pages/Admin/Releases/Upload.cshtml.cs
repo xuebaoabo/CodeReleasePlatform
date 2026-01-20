@@ -83,7 +83,10 @@ public class UploadModel : PageModel
         }
 
         // 同 app 下 version 唯一
-        var exists = await _db.RelReleases.AnyAsync(r => r.AppId == Input.AppId && r.Version == version);
+        var exists = await _db.RelReleases.AnyAsync(r =>
+            r.AppId == Input.AppId
+            && r.Version == version
+            && r.PackageType == Input.PackageType);
         if (exists)
         {
             ModelState.AddModelError("Input.Version", "该版本已存在");

@@ -1,3 +1,4 @@
+using CodeReleasePlatform.Web;
 using CodeReleasePlatform.Web.Data;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
@@ -22,8 +23,10 @@ builder.Services.Configure<FormOptions>(o =>
     o.MultipartBodyLengthLimit = 1024L * 1024L * 1024L; // 1GB
 });
 builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection("Storage"));
+builder.Services.Configure<InstallerBuildOptions>(builder.Configuration.GetSection("Installer"));
 // 部署服务（本地解压并启动）。
 builder.Services.AddScoped<CodeReleasePlatform.Web.Services.DeploymentService>();
+builder.Services.AddScoped<CodeReleasePlatform.Web.Services.InstallerPackageService>();
 
 var app = builder.Build();
 
@@ -42,4 +45,5 @@ app.Run();
 public class StorageOptions
 {
     public string PackageRoot { get; set; } = @"D:\Deploy\packages";
+    public string InstallerRoot { get; set; } = @"D:\Deploy\installers";
 }
