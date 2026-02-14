@@ -1,0 +1,33 @@
+﻿{
+  "installRootName": "APP",
+  "items": [
+    {
+      "id": "back",
+      "name": "Backend",
+      "type": "zip",
+      "file": "Resources/BackProgram.zip",
+      "target": "BackProgram"
+    },
+    {
+      "id": "front",
+      "name": "Frontend",
+      "type": "zip",
+      "file": "Resources/ForeProgram.zip",
+      "target": "ForeProgram"
+    },
+    {
+      "id": "start",
+      "name": "Starter",
+      "type": "zip",
+      "file": "Resources/StartProgram.zip",
+      "target": ""
+    },
+    {
+      "id": "shortcut",
+      "name": "Desktop Shortcut",
+      "type": "shortcut",
+      "targetExe": "StartProgram.exe",
+      "title": "APP"
+    }
+  ]
+}

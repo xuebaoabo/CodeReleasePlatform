@@ -1,0 +1,43 @@
+﻿@page "/Admin/InstallerRuntime"
+@model CodeReleasePlatform.Web.Pages.Admin.InstallerRuntime.IndexModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "安装器运行时";
+}
+
+<div class="d-flex justify-content-between align-items-center">
+    <h4>安装器运行时</h4>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Model.ResultMessage))
+{
+    <div class="alert alert-success mt-3">@Model.ResultMessage</div>
+}
+@if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+{
+    <div class="alert alert-danger mt-3">@Model.ErrorMessage</div>
+}
+
+<div class="card mt-3">
+    <div class="card-body">
+        <div class="mb-2"><strong>当前运行时路径：</strong>@(Model.CurrentRuntimePath ?? "-")</div>
+        <div class="mb-2"><strong>更新时间：</strong>@(Model.CurrentRuntimeUpdatedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-")</div>
+        <div class="mb-2"><strong>文件大小：</strong>@(Model.CurrentRuntimeSize?.ToString() ?? "-")</div>
+        <div class="mb-0" style="word-break:break-all;"><strong>Sha256：</strong>@(Model.CurrentRuntimeSha256 ?? "-")</div>
+        @if (!string.IsNullOrWhiteSpace(Model.CurrentRuntimePath) && System.IO.File.Exists(Model.CurrentRuntimePath))
+        {
+            <div class="mt-3">
+                <a class="btn btn-outline-secondary btn-sm" asp-page-handler="Download">下载当前运行时</a>
+            </div>
+        }
+    </div>
+</div>
+
+<form method="post" enctype="multipart/form-data" class="mt-3">
+    <div class="mb-3">
+        <label class="form-label">上传运行时 EXE</label>
+        <input class="form-control" type="file" name="RuntimeFile" accept=".exe" required />
+        <div class="form-text">上传后会更新 Installer:RuntimeExePath 配置。</div>
+    </div>
+    <button type="submit" class="btn btn-primary">上传</button>
+</form>

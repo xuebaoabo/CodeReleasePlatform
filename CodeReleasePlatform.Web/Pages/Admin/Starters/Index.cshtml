@@ -36,6 +36,10 @@
                 <td style="max-width:260px; word-break:break-all;">@r.PackagePath</td>
                 <td>
                     <a class="btn btn-sm btn-outline-secondary" href="/Admin/Starters/Edit?id=@r.Id">编辑</a>
+                    <form method="post" asp-page-handler="Delete" asp-route-id="@r.Id" class="d-inline"
+                          onsubmit="return confirm('Confirm delete starter package?');">
+                        <button type="submit" class="btn btn-sm btn-outline-danger ms-2">Delete</button>
+                    </form>
                 </td>
             </tr>
         }

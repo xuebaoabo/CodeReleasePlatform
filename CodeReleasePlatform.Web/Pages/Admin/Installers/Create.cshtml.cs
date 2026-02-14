@@ -1,5 +1,6 @@
-using System;
+﻿using System;
 using System.ComponentModel.DataAnnotations;
+using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -32,6 +33,7 @@ public class CreateModel : PageModel
     public SelectList FrontReleaseOptions { get; set; } = default!;
     public SelectList BackReleaseOptions { get; set; } = default!;
     public SelectList StarterPackageOptions { get; set; } = default!;
+    public SelectList SqlPackageOptions { get; set; } = default!;
     public string? ResultMessage { get; set; }
 
     public class InputModel
@@ -58,6 +60,28 @@ public class CreateModel : PageModel
 
         [Required]
         public string StartConfigJson { get; set; } = "";
+
+        public bool InstallSqlServer { get; set; }
+
+        [Range(1, long.MaxValue)]
+        public long? SqlPackageId { get; set; }
+
+        [StringLength(64)]
+        public string? SqlInstanceName { get; set; }
+
+        [StringLength(128)]
+        public string? SqlSaPassword { get; set; }
+
+        [StringLength(64)]
+        public string? SqlFeatures { get; set; }
+
+        [Range(1, 65535)]
+        public int? SqlTcpPort { get; set; }
+
+        [StringLength(128)]
+        public string? SqlDatabaseName { get; set; }
+
+        public IFormFile? SqlInitFile { get; set; }
     }
 
     [BindProperty]
@@ -69,6 +93,18 @@ public class CreateModel : PageModel
         if (string.IsNullOrWhiteSpace(Input.StartConfigJson))
         {
             Input.StartConfigJson = DefaultStartConfigJson();
+        }
+        if (string.IsNullOrWhiteSpace(Input.SqlInstanceName))
+        {
+            Input.SqlInstanceName = "MSSQLSERVER";
+        }
+        if (string.IsNullOrWhiteSpace(Input.SqlFeatures))
+        {
+            Input.SqlFeatures = "SQLEngine";
+        }
+        if (!Input.SqlTcpPort.HasValue)
+        {
+            Input.SqlTcpPort = 1433;
         }
     }
 
@@ -116,6 +152,70 @@ public class CreateModel : PageModel
             return Page();
         }
 
+        RelSqlPackage? sqlPackage = null;
+        string? sqlInitTempPath = null;
+        string? sqlInitFileName = null;
+        if (Input.InstallSqlServer)
+        {
+            sqlPackage = await ResolveSqlPackageAsync(Input.SqlPackageId);
+            if (sqlPackage == null)
+            {
+                return Page();
+            }
+
+            if (string.IsNullOrWhiteSpace(Input.SqlInstanceName))
+            {
+                Input.SqlInstanceName = "MSSQLSERVER";
+            }
+
+            if (string.IsNullOrWhiteSpace(Input.SqlFeatures))
+            {
+                Input.SqlFeatures = "SQLEngine";
+            }
+
+            if (string.IsNullOrWhiteSpace(Input.SqlSaPassword))
+            {
+                ModelState.AddModelError("Input.SqlSaPassword", "SA 密码必须填写。");
+                return Page();
+            }
+
+            if (!System.IO.File.Exists(sqlPackage.PackagePath))
+            {
+                ModelState.AddModelError(string.Empty, "SQL 安装包文件不存在，请选择其他包。");
+                return Page();
+            }
+
+            if (!string.IsNullOrWhiteSpace(Input.SqlDatabaseName) || Input.SqlInitFile != null)
+            {
+                if (string.IsNullOrWhiteSpace(Input.SqlDatabaseName))
+                {
+                    ModelState.AddModelError("Input.SqlDatabaseName", "请填写初始化数据库名。");
+                    return Page();
+                }
+                if (Input.SqlInitFile == null || Input.SqlInitFile.Length <= 0)
+                {
+                    ModelState.AddModelError("Input.SqlInitFile", "请上传初始化 SQL 脚本文件。");
+                    return Page();
+                }
+
+                var ext = Path.GetExtension(Input.SqlInitFile.FileName);
+                if (!string.Equals(ext, ".sql", StringComparison.OrdinalIgnoreCase))
+                {
+                    ModelState.AddModelError("Input.SqlInitFile", "仅支持 .sql 文件。");
+                    return Page();
+                }
+
+                sqlInitFileName = Path.GetFileName(Input.SqlInitFile.FileName);
+                var tempDir = Path.Combine(Path.GetTempPath(), "crp_sql_init");
+                Directory.CreateDirectory(tempDir);
+                sqlInitTempPath = Path.Combine(tempDir, $"{Guid.NewGuid():N}_{sqlInitFileName}");
+                await using (var fs = System.IO.File.Create(sqlInitTempPath))
+                {
+                    await Input.SqlInitFile.CopyToAsync(fs);
+                }
+            }
+        }
+
         var installRootName = string.IsNullOrWhiteSpace(Input.InstallRootName)
             ? app.AppKey
             : Input.InstallRootName.Trim();
@@ -133,7 +233,17 @@ public class CreateModel : PageModel
                 StartPackagePath = start.PackagePath,
                 StartConfigJson = Input.StartConfigJson,
                 InstallRootName = installRootName,
-                ShortcutTitle = shortcutTitle
+                ShortcutTitle = shortcutTitle,
+                InstallSqlServer = Input.InstallSqlServer,
+                SqlPackagePath = sqlPackage?.PackagePath,
+                SqlPackageName = sqlPackage?.Name,
+                SqlInstanceName = Input.SqlInstanceName,
+                SqlSaPassword = Input.SqlSaPassword,
+                SqlFeatures = Input.SqlFeatures,
+                SqlTcpPort = Input.SqlTcpPort,
+                SqlDatabaseName = Input.SqlDatabaseName,
+                SqlInitSqlFilePath = sqlInitTempPath,
+                SqlInitSqlFileName = sqlInitFileName
             }, HttpContext.RequestAborted);
 
             var manifest = new JsonObject
@@ -170,7 +280,6 @@ public class CreateModel : PageModel
         return Page();
     }
 
-
     private async Task LoadOptionsAsync()
     {
         var apps = await _db.RelApps
@@ -188,6 +297,7 @@ public class CreateModel : PageModel
         }
 
         StarterPackageOptions = await LoadStarterPackageOptionsAsync(Input.StarterPackageId);
+        SqlPackageOptions = await LoadSqlPackageOptionsAsync(Input.SqlPackageId);
 
         if (Input.AppId > 0)
         {
@@ -282,6 +392,37 @@ public class CreateModel : PageModel
         return pkg;
     }
 
+    private async Task<SelectList> LoadSqlPackageOptionsAsync(long? selectedId)
+    {
+        var packages = await _db.RelSqlPackages
+            .AsNoTracking()
+            .Where(x => !x.IsDeleted && x.IsEnabled)
+            .OrderByDescending(x => x.Id)
+            .Select(x => new { x.Id, Display = x.Name + " (" + x.Version + " " + x.Edition + ")" })
+            .ToListAsync();
+        return new SelectList(packages, "Id", "Display", selectedId);
+    }
+
+    private async Task<RelSqlPackage?> ResolveSqlPackageAsync(long? packageId)
+    {
+        if (!packageId.HasValue || packageId.Value <= 0)
+        {
+            ModelState.AddModelError("Input.SqlPackageId", "请选择 SQL 安装包。");
+            return null;
+        }
+
+        var pkg = await _db.RelSqlPackages
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == packageId && !x.IsDeleted && x.IsEnabled);
+        if (pkg == null)
+        {
+            ModelState.AddModelError("Input.SqlPackageId", "SQL 安装包不存在或已禁用。");
+            return null;
+        }
+
+        return pkg;
+    }
+
     private static bool IsValidJson(string json)
     {
         try
@@ -291,8 +432,9 @@ public class CreateModel : PageModel
         }
         catch
         {
-            return false;
         }
+
+        return false;
     }
 
     private static string DefaultStartConfigJson()

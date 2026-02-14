@@ -46,4 +46,5 @@ public class StorageOptions
 {
     public string PackageRoot { get; set; } = @"D:\Deploy\packages";
     public string InstallerRoot { get; set; } = @"D:\Deploy\installers";
+    public string SqlRoot { get; set; } = @"D:\Deploy\installers\sql";
 }

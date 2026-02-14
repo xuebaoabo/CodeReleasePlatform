@@ -6,6 +6,7 @@ namespace CodeReleasePlatform.Web.Data;
 public partial class ReleaseDbContext
 {
     public virtual DbSet<RelInstallerPackage> RelInstallerPackages { get; set; } = default!;
+    public virtual DbSet<RelSqlPackage> RelSqlPackages { get; set; } = default!;
     public virtual DbSet<RelStarterPackage> RelStarterPackages { get; set; } = default!;
 
     // DB First 生成文件不改，这里补充扩展映射。
@@ -138,6 +139,51 @@ public partial class ReleaseDbContext
                 .HasDefaultValueSql("(sysdatetime())")
                 .HasColumnName("uploaded_at");
             entity.Property(e => e.IsDeleted).HasColumnName("is_deleted");
+            entity.Property(e => e.Rv)
+                .IsRowVersion()
+                .IsConcurrencyToken()
+                .HasColumnName("rv");
+        });
+
+        modelBuilder.Entity<RelSqlPackage>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PK__rel_sql_package__3213E83F");
+
+            entity.ToTable("rel_sql_package");
+
+            entity.HasIndex(e => new { e.Version, e.Edition }, "ix_rel_sql_package_version_edition");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Name)
+                .HasMaxLength(128)
+                .HasColumnName("name");
+            entity.Property(e => e.Version)
+                .HasMaxLength(32)
+                .HasColumnName("version");
+            entity.Property(e => e.Edition)
+                .HasMaxLength(32)
+                .HasColumnName("edition");
+            entity.Property(e => e.PackagePath)
+                .HasMaxLength(512)
+                .HasColumnName("package_path");
+            entity.Property(e => e.PackageSha256)
+                .HasMaxLength(64)
+                .IsUnicode(false)
+                .IsFixedLength()
+                .HasColumnName("package_sha256");
+            entity.Property(e => e.PackageSize).HasColumnName("package_size");
+            entity.Property(e => e.IsEnabled)
+                .HasDefaultValue(true)
+                .HasColumnName("is_enabled");
+            entity.Property(e => e.IsDeleted)
+                .HasDefaultValue(false)
+                .HasColumnName("is_deleted");
+            entity.Property(e => e.UploadedBy)
+                .HasMaxLength(64)
+                .HasColumnName("uploaded_by");
+            entity.Property(e => e.UploadedAt)
+                .HasDefaultValueSql("(sysdatetime())")
+                .HasColumnName("uploaded_at");
             entity.Property(e => e.Rv)
                 .IsRowVersion()
                 .IsConcurrencyToken()

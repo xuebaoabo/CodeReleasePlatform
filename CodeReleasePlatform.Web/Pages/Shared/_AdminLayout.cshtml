@@ -1,4 +1,4 @@
-@{
+﻿@{
     Layout = "_Layout";
     ViewData["BodyClass"] = "admin-shell";
     var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
@@ -8,7 +8,9 @@
     var isDeployments = path.StartsWith("/admin/deployments");
     var isInstallers = path.StartsWith("/admin/installers");
     var isStarters = path.StartsWith("/admin/starters");
-    var isBusinessOpen = isApps || isDicts || isDeployments || isInstallers || isStarters;
+    var isSqlPackages = path.StartsWith("/admin/sqlpackages");
+    var isInstallerRuntime = path.StartsWith("/admin/installerruntime");
+    var isBusinessOpen = isApps || isDicts || isDeployments || isInstallers || isStarters || isSqlPackages || isInstallerRuntime;
 }
 
 @section Styles {
@@ -73,7 +75,13 @@
                                     <a class="nav-link @(isStarters ? "active" : "")" href="/Admin/Starters">启动器包</a>
                                 </li>
                                 <li class="nav-item">
+                                    <a class="nav-link @(isSqlPackages ? "active" : "")" href="/Admin/SqlPackages">SQL 安装包</a>
+                                </li>
+                                <li class="nav-item">
                                     <a class="nav-link @(isInstallers ? "active" : "")" href="/Admin/Installers">安装器包</a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link @(isInstallerRuntime ? "active" : "")" href="/Admin/InstallerRuntime">安装器运行时</a>
                                 </li>
                             </ul>
                         </div>
@@ -139,3 +147,4 @@
 @section Scripts {
     @RenderSection("Scripts", required: false)
 }
+

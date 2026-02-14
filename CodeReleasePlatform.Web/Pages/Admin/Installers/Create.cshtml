@@ -1,4 +1,4 @@
-@page "/Admin/Installers/Create"
+﻿@page "/Admin/Installers/Create"
 @model CodeReleasePlatform.Web.Pages.Admin.Installers.CreateModel
 @{
     Layout = "_AdminLayout";
@@ -27,13 +27,13 @@
     </div>
 </form>
 
-<form class="card mt-3" method="post">
+<form class="card mt-3" method="post" enctype="multipart/form-data">
     <div class="card-body">
         <input type="hidden" asp-for="Input.AppId" />
         <div class="row g-3">
             <div class="col-md-6">
                 <label class="form-label">安装根目录名称</label>
-                <input class="form-control" asp-for="Input.InstallRootName" placeholder="例如：FPV" />
+                <input class="form-control" asp-for="Input.InstallRootName" placeholder="例如：APP" />
                 <span class="text-danger" asp-validation-for="Input.InstallRootName"></span>
             </div>
             <div class="col-md-4">
@@ -51,9 +51,54 @@
                 <select class="form-select" asp-for="Input.StarterPackageId" asp-items="Model.StarterPackageOptions"></select>
                 <span class="text-danger" asp-validation-for="Input.StarterPackageId"></span>
             </div>
+
+            <div class="col-12">
+                <hr class="my-3" />
+                <div class="form-check mb-2">
+                    <input class="form-check-input" type="checkbox" asp-for="Input.InstallSqlServer" />
+                    <label class="form-check-label" asp-for="Input.InstallSqlServer">安装 SQL Server</label>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">SQL 安装包</label>
+                <select class="form-select" asp-for="Input.SqlPackageId" asp-items="Model.SqlPackageOptions"></select>
+                <span class="text-danger" asp-validation-for="Input.SqlPackageId"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">实例名</label>
+                <input class="form-control" asp-for="Input.SqlInstanceName" placeholder="MSSQLSERVER" />
+                <span class="text-danger" asp-validation-for="Input.SqlInstanceName"></span>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">SA 密码</label>
+                <input class="form-control" asp-for="Input.SqlSaPassword" />
+                <span class="text-danger" asp-validation-for="Input.SqlSaPassword"></span>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">特性</label>
+                <input class="form-control" asp-for="Input.SqlFeatures" placeholder="SQLEngine" />
+                <span class="text-danger" asp-validation-for="Input.SqlFeatures"></span>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">TCP 端口</label>
+                <input class="form-control" asp-for="Input.SqlTcpPort" placeholder="1433" />
+                <span class="text-danger" asp-validation-for="Input.SqlTcpPort"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">初始化数据库名</label>
+                <input class="form-control" asp-for="Input.SqlDatabaseName" placeholder="例如：code_release_platform" />
+                <span class="text-danger" asp-validation-for="Input.SqlDatabaseName"></span>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label">初始化 SQL 脚本</label>
+                <input class="form-control" type="file" asp-for="Input.SqlInitFile" />
+                <span class="text-danger" asp-validation-for="Input.SqlInitFile"></span>
+                <div class="form-text">支持 .sql（安装完成后执行）</div>
+            </div>
+
             <div class="col-md-6">
                 <label class="form-label">桌面快捷方式标题</label>
-                <input class="form-control" asp-for="Input.ShortcutTitle" placeholder="例如：FPV" />
+                <input class="form-control" asp-for="Input.ShortcutTitle" placeholder="例如：APP" />
                 <span class="text-danger" asp-validation-for="Input.ShortcutTitle"></span>
             </div>
             <div class="col-12">

@@ -13,14 +13,16 @@ namespace CodeReleasePlatform.Web.Services;
 
 public class InstallerPackageService
 {
+    private const string PayloadMagic = "CRPZP001";
+    private const int PayloadTrailerSize = 16;
     private static readonly SemaphoreSlim BuildLock = new(1, 1);
     private readonly StorageOptions _storage;
-    private readonly InstallerBuildOptions _options;
+    private readonly IOptionsMonitor<InstallerBuildOptions> _optionsMonitor;
 
-    public InstallerPackageService(IOptions<StorageOptions> storage, IOptions<InstallerBuildOptions> options)
+    public InstallerPackageService(IOptions<StorageOptions> storage, IOptionsMonitor<InstallerBuildOptions> options)
     {
         _storage = storage.Value;
-        _options = options.Value;
+        _optionsMonitor = options;
     }
 
     public async Task<InstallerBuildResult> BuildAsync(InstallerBuildRequest request, CancellationToken cancellationToken)
@@ -39,33 +41,46 @@ public class InstallerPackageService
     private async Task<InstallerBuildResult> BuildInternalAsync(InstallerBuildRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(_storage.InstallerRoot))
-            throw new InvalidOperationException("Storage:InstallerRoot 未配置。");
+            throw new InvalidOperationException("Storage:InstallerRoot is not configured.");
 
-        if (string.IsNullOrWhiteSpace(_options.ProjectPath))
-            throw new InvalidOperationException("Installer:ProjectPath 未配置。");
+        var options = _optionsMonitor.CurrentValue;
+        var runtimeExePath = options.RuntimeExePath?.Trim();
+        if (string.IsNullOrWhiteSpace(runtimeExePath))
+            throw new InvalidOperationException("Installer:RuntimeExePath is not configured.");
 
-        if (!File.Exists(_options.ProjectPath))
-            throw new InvalidOperationException("安装器项目文件不存在。");
+        if (!File.Exists(runtimeExePath))
+            throw new InvalidOperationException($"Installer runtime EXE not found: {runtimeExePath}");
 
-        var projectDir = Path.GetDirectoryName(_options.ProjectPath) ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(projectDir))
-            throw new InvalidOperationException("无法解析安装器项目目录。");
+        var prepared = await PrepareResourcesAsync(request, options.ManifestTemplatePath, cancellationToken);
+        var payloadZipPath = Path.Combine(prepared.WorkRoot, "payload.zip");
+        CreatePayloadZip(prepared.ResourcesDir, payloadZipPath);
 
-        var assemblyName = string.IsNullOrWhiteSpace(_options.AssemblyName)
-            ? Path.GetFileNameWithoutExtension(_options.ProjectPath)
-            : _options.AssemblyName;
+        var appDir = Path.Combine(_storage.InstallerRoot, request.AppKey);
+        Directory.CreateDirectory(appDir);
+        var packageFileName = $"{request.AppKey}_installer_{DateTime.Now:yyyyMMddHHmmss}.exe";
+        var packagePath = Path.Combine(appDir, packageFileName);
 
-        var baseManifestPath = Path.Combine(projectDir, "Resources", "install.manifest.json");
-        if (!File.Exists(baseManifestPath))
-            throw new InvalidOperationException("安装器清单模板不存在。");
+        AppendPayloadToRuntime(runtimeExePath, payloadZipPath, packagePath);
 
+        var (size, sha256) = await ComputeFileHashAsync(packagePath, cancellationToken);
+        return new InstallerBuildResult
+        {
+            PackagePath = packagePath,
+            PackageSha256 = sha256,
+            PackageSize = size,
+            ManifestJson = prepared.ManifestJson
+        };
+    }
+
+    private async Task<PreparedResources> PrepareResourcesAsync(
+        InstallerBuildRequest request,
+        string? manifestTemplatePath,
+        CancellationToken cancellationToken)
+    {
         var timestamp = DateTime.Now.ToString("yyyyMMddHHmmssfff");
         var workRoot = Path.Combine(_storage.InstallerRoot, "build", request.AppKey, timestamp);
         var resourcesDir = Path.Combine(workRoot, "Resources");
-        var outputDir = Path.Combine(workRoot, "output");
-
         Directory.CreateDirectory(resourcesDir);
-        Directory.CreateDirectory(outputDir);
 
         var backZipPath = Path.Combine(resourcesDir, "BackProgram.zip");
         var frontZipPath = Path.Combine(resourcesDir, "ForeProgram.zip");
@@ -78,64 +93,134 @@ public class InstallerPackageService
 
         UpdateStartConfigInZip(startZipPath, request.StartConfigJson);
 
-        var manifestJson = BuildManifestJson(baseManifestPath, request.InstallRootName, request.ShortcutTitle);
-        await File.WriteAllTextAsync(manifestPath, manifestJson, new UTF8Encoding(false), cancellationToken);
-
-        var autogenTargetsPath = Path.Combine(projectDir, "Resources.autogen.targets");
-        var autogenContent = BuildAutogenTargets(assemblyName, backZipPath, frontZipPath, startZipPath, manifestPath);
-        await File.WriteAllTextAsync(autogenTargetsPath, autogenContent, new UTF8Encoding(false), cancellationToken);
-
-        try
+        SqlManifestOptions? sqlOptions = null;
+        if (request.InstallSqlServer && !string.IsNullOrWhiteSpace(request.SqlPackagePath))
         {
-            await RunMsbuildAsync(_options.ProjectPath, _options.MsbuildPath, outputDir, cancellationToken);
+            var sqlDir = Path.Combine(resourcesDir, "sql");
+            Directory.CreateDirectory(sqlDir);
+            var sqlFileName = Path.GetFileName(request.SqlPackagePath);
+            var sqlTarget = Path.Combine(sqlDir, sqlFileName);
+            File.Copy(request.SqlPackagePath, sqlTarget, true);
 
-            var appDir = Path.Combine(_storage.InstallerRoot, request.AppKey);
-            Directory.CreateDirectory(appDir);
-            var packageFileName = $"{request.AppKey}_installer_{DateTime.Now:yyyyMMddHHmmss}.exe";
-            var packagePath = Path.Combine(appDir, packageFileName);
-
-            var exePath = Path.Combine(outputDir, $"{assemblyName}.exe");
-            if (!File.Exists(exePath))
+            List<string>? initFiles = null;
+            if (!string.IsNullOrWhiteSpace(request.SqlInitSqlFilePath))
             {
-                throw new InvalidOperationException($"未找到生成的安装器 EXE：{exePath}");
+                var initName = string.IsNullOrWhiteSpace(request.SqlInitSqlFileName)
+                    ? Path.GetFileName(request.SqlInitSqlFilePath)
+                    : request.SqlInitSqlFileName;
+                var initTarget = Path.Combine(sqlDir, initName);
+                File.Copy(request.SqlInitSqlFilePath, initTarget, true);
+                initFiles = new List<string> { $"Resources/sql/{initName}" };
             }
 
-            File.Copy(exePath, packagePath, true);
-
-            long size;
-            string sha256;
-            await using (var fs = File.OpenRead(packagePath))
+            sqlOptions = new SqlManifestOptions
             {
-                size = fs.Length;
-                var hash = await SHA256.HashDataAsync(fs, cancellationToken);
-                sha256 = Convert.ToHexString(hash).ToLowerInvariant();
-            }
-
-            return new InstallerBuildResult
-            {
-                PackagePath = packagePath,
-                PackageSha256 = sha256,
-                PackageSize = size,
-                ManifestJson = manifestJson
+                FileName = sqlFileName,
+                DisplayName = request.SqlPackageName,
+                InstanceName = request.SqlInstanceName,
+                SaPassword = request.SqlSaPassword,
+                Features = request.SqlFeatures,
+                TcpPort = request.SqlTcpPort,
+                DatabaseName = request.SqlDatabaseName,
+                InitSqlFiles = initFiles
             };
         }
-        finally
+
+        var manifestJson = BuildManifestJson(manifestTemplatePath, request.InstallRootName, request.ShortcutTitle, sqlOptions);
+        await File.WriteAllTextAsync(manifestPath, manifestJson, new UTF8Encoding(false), cancellationToken);
+
+        return new PreparedResources
         {
-            if (File.Exists(autogenTargetsPath))
-            {
-                File.Delete(autogenTargetsPath);
-            }
+            WorkRoot = workRoot,
+            ResourcesDir = resourcesDir,
+            ManifestPath = manifestPath,
+            ManifestJson = manifestJson,
+            BackZipPath = backZipPath,
+            FrontZipPath = frontZipPath,
+            StartZipPath = startZipPath
+        };
+    }
+
+    private static void CreatePayloadZip(string resourcesDir, string payloadZipPath)
+    {
+        if (File.Exists(payloadZipPath))
+            File.Delete(payloadZipPath);
+
+        using var archive = ZipFile.Open(payloadZipPath, ZipArchiveMode.Create);
+        foreach (var file in Directory.EnumerateFiles(resourcesDir, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(resourcesDir, file);
+            var entryName = $"Resources/{relative.Replace('\\', '/')}";
+            archive.CreateEntryFromFile(file, entryName, CompressionLevel.Optimal);
         }
     }
 
-    private static string BuildManifestJson(string baseManifestPath, string? installRootName, string? shortcutTitle)
+    private static void AppendPayloadToRuntime(string runtimeExePath, string payloadZipPath, string outputPath)
     {
-        var node = JsonNode.Parse(File.ReadAllText(baseManifestPath)) as JsonObject ?? new JsonObject();
+        var runtimeFull = Path.GetFullPath(runtimeExePath);
+        var outputFull = Path.GetFullPath(outputPath);
+        if (string.Equals(runtimeFull, outputFull, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Output path cannot be the same as runtime EXE path.");
+
+        using var output = new FileStream(outputPath, FileMode.Create, FileAccess.Write, FileShare.None);
+        using (var runtime = new FileStream(runtimeExePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            runtime.CopyTo(output);
+        }
+        using (var payload = new FileStream(payloadZipPath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            payload.CopyTo(output);
+            var trailer = BuildPayloadTrailer(payload.Length);
+            output.Write(trailer, 0, trailer.Length);
+        }
+    }
+
+    private static byte[] BuildPayloadTrailer(long payloadLength)
+    {
+        var trailer = new byte[PayloadTrailerSize];
+        Encoding.ASCII.GetBytes(PayloadMagic, 0, PayloadMagic.Length, trailer, 0);
+        var lenBytes = BitConverter.GetBytes(payloadLength);
+        Array.Copy(lenBytes, 0, trailer, 8, 8);
+        return trailer;
+    }
+
+    private static async Task<(long Size, string Sha256)> ComputeFileHashAsync(string filePath, CancellationToken cancellationToken)
+    {
+        await using var fs = File.OpenRead(filePath);
+        var size = fs.Length;
+        var hash = await SHA256.HashDataAsync(fs, cancellationToken);
+        var sha256 = Convert.ToHexString(hash).ToLowerInvariant();
+        return (size, sha256);
+    }
+
+    private static string BuildManifestJson(
+        string? baseManifestPath,
+        string? installRootName,
+        string? shortcutTitle,
+        SqlManifestOptions? sqlOptions)
+    {
+        JsonObject node;
+        if (string.IsNullOrWhiteSpace(baseManifestPath))
+        {
+            node = new JsonObject();
+        }
+        else
+        {
+            if (!File.Exists(baseManifestPath))
+                throw new InvalidOperationException($"Manifest template not found: {baseManifestPath}");
+
+            node = JsonNode.Parse(File.ReadAllText(baseManifestPath)) as JsonObject ?? new JsonObject();
+        }
 
         node["installRootName"] = string.IsNullOrWhiteSpace(installRootName) ? "APP" : installRootName.Trim();
 
         var items = node["items"] as JsonArray ?? new JsonArray();
-        node["items"] = BuildCoreItems(items, shortcutTitle);
+        var coreItems = BuildCoreItems(items, shortcutTitle);
+        if (sqlOptions != null)
+        {
+            coreItems.Add(BuildSqlItem(sqlOptions));
+        }
+        node["items"] = coreItems;
 
         var options = new JsonSerializerOptions
         {
@@ -201,34 +286,49 @@ public class InstallerPackageService
         return new JsonArray { back, front, start, shortcut };
     }
 
-    private static string BuildAutogenTargets(
-        string assemblyName,
-        string backZipPath,
-        string frontZipPath,
-        string startZipPath,
-        string manifestPath)
+    private static JsonObject BuildSqlItem(SqlManifestOptions options)
     {
-        var sb = new StringBuilder();
-        sb.AppendLine("<Project xmlns=\"http://schemas.microsoft.com/developer/msbuild/2003\">");
-        sb.AppendLine("  <Target Name=\"ReplaceInstallResources\" BeforeTargets=\"CoreCompile\">");
-        sb.AppendLine("    <ItemGroup>");
-        sb.AppendLine("      <EmbeddedResource Remove=\"Resources\\BackProgram.zip;Resources\\ForeProgram.zip;Resources\\StartProgram.zip;Resources\\install.manifest.json\" />");
-        sb.AppendLine($"      <EmbeddedResource Include=\"{backZipPath}\">");
-        sb.AppendLine($"        <LogicalName>{assemblyName}.Resources.BackProgram.zip</LogicalName>");
-        sb.AppendLine("      </EmbeddedResource>");
-        sb.AppendLine($"      <EmbeddedResource Include=\"{frontZipPath}\">");
-        sb.AppendLine($"        <LogicalName>{assemblyName}.Resources.ForeProgram.zip</LogicalName>");
-        sb.AppendLine("      </EmbeddedResource>");
-        sb.AppendLine($"      <EmbeddedResource Include=\"{startZipPath}\">");
-        sb.AppendLine($"        <LogicalName>{assemblyName}.Resources.StartProgram.zip</LogicalName>");
-        sb.AppendLine("      </EmbeddedResource>");
-        sb.AppendLine($"      <EmbeddedResource Include=\"{manifestPath}\">");
-        sb.AppendLine($"        <LogicalName>{assemblyName}.Resources.install.manifest.json</LogicalName>");
-        sb.AppendLine("      </EmbeddedResource>");
-        sb.AppendLine("    </ItemGroup>");
-        sb.AppendLine("  </Target>");
-        sb.AppendLine("</Project>");
-        return sb.ToString();
+        var displayName = string.IsNullOrWhiteSpace(options.DisplayName) ? "SQL Server" : options.DisplayName!.Trim();
+        var source = $"Resources/sql/{options.FileName}";
+
+        var config = new JsonObject
+        {
+            ["instanceName"] = string.IsNullOrWhiteSpace(options.InstanceName) ? "MSSQLSERVER" : options.InstanceName!.Trim(),
+            ["features"] = string.IsNullOrWhiteSpace(options.Features) ? "SQLEngine" : options.Features!.Trim()
+        };
+
+        var enableMixedMode = !string.IsNullOrWhiteSpace(options.SaPassword);
+        config["enableMixedMode"] = enableMixedMode;
+        if (enableMixedMode)
+        {
+            config["saPassword"] = options.SaPassword;
+        }
+        if (options.TcpPort.HasValue)
+        {
+            config["tcpPort"] = options.TcpPort.Value;
+        }
+        if (!string.IsNullOrWhiteSpace(options.DatabaseName))
+        {
+            config["databaseName"] = options.DatabaseName.Trim();
+        }
+        if (options.InitSqlFiles != null && options.InitSqlFiles.Count > 0)
+        {
+            var arr = new JsonArray();
+            foreach (var file in options.InitSqlFiles)
+            {
+                arr.Add(file);
+            }
+            config["initSqlFiles"] = arr;
+        }
+
+        return new JsonObject
+        {
+            ["id"] = "sqlserver",
+            ["name"] = displayName,
+            ["type"] = "sqlserver",
+            ["file"] = source,
+            ["config"] = config
+        };
     }
 
     private static void UpdateStartConfigInZip(string zipPath, string json)
@@ -242,38 +342,27 @@ public class InstallerPackageService
         writer.Write(json);
     }
 
-    private static async Task RunMsbuildAsync(
-        string projectPath,
-        string? msbuildPath,
-        string outputDir,
-        CancellationToken cancellationToken)
+    private sealed class PreparedResources
     {
-        var tool = string.IsNullOrWhiteSpace(msbuildPath) ? "msbuild" : msbuildPath;
-        var args = $"\"{projectPath}\" /t:Build /p:Configuration=Release /p:OutputPath=\"{outputDir}\"";
+        public string WorkRoot { get; set; } = "";
+        public string ResourcesDir { get; set; } = "";
+        public string ManifestPath { get; set; } = "";
+        public string ManifestJson { get; set; } = "";
+        public string BackZipPath { get; set; } = "";
+        public string FrontZipPath { get; set; } = "";
+        public string StartZipPath { get; set; } = "";
+    }
 
-        using var process = new System.Diagnostics.Process();
-        process.StartInfo = new System.Diagnostics.ProcessStartInfo
-        {
-            FileName = tool,
-            Arguments = args,
-            WorkingDirectory = Path.GetDirectoryName(projectPath) ?? string.Empty,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-
-        process.Start();
-        var stdOutTask = process.StandardOutput.ReadToEndAsync();
-        var stdErrTask = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync(cancellationToken);
-
-        var stdOut = await stdOutTask;
-        var stdErr = await stdErrTask;
-        if (process.ExitCode != 0)
-        {
-            throw new InvalidOperationException($"msbuild 失败: {stdOut}\n{stdErr}");
-        }
+    private sealed class SqlManifestOptions
+    {
+        public string FileName { get; set; } = "";
+        public string? DisplayName { get; set; }
+        public string? InstanceName { get; set; }
+        public string? SaPassword { get; set; }
+        public string? Features { get; set; }
+        public int? TcpPort { get; set; }
+        public string? DatabaseName { get; set; }
+        public List<string>? InitSqlFiles { get; set; }
     }
 }
 
@@ -292,6 +381,26 @@ public class InstallerBuildRequest
     public string? InstallRootName { get; set; }
 
     public string? ShortcutTitle { get; set; }
+
+    public bool InstallSqlServer { get; set; }
+
+    public string? SqlPackagePath { get; set; }
+
+    public string? SqlPackageName { get; set; }
+
+    public string? SqlInstanceName { get; set; }
+
+    public string? SqlSaPassword { get; set; }
+
+    public string? SqlFeatures { get; set; }
+
+    public int? SqlTcpPort { get; set; }
+
+    public string? SqlDatabaseName { get; set; }
+
+    public string? SqlInitSqlFilePath { get; set; }
+
+    public string? SqlInitSqlFileName { get; set; }
 }
 
 public class InstallerBuildResult

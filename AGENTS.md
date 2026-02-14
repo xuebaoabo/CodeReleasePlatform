@@ -49,3 +49,7 @@
 - [ ] 版本下载/删除（软删 is_deleted）
 - [ ] 审计日志 rel_audit_log 写入与展示
 - [ ] 加最基础的登录/权限（至少 /Admin 需要保护）
+
+## 会话续接提示
+- 新会话开始时，请优先读取阶段记录：`D:\MyCode\CodeReleasePlatform\Docs\phase-status.md`
+- 用中文解释和回复用户
