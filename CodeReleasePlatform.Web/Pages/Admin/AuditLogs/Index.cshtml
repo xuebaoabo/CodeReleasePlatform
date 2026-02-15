@@ -1,0 +1,124 @@
+﻿@page "/Admin/AuditLogs"
+@model CodeReleasePlatform.Web.Pages.Admin.AuditLogs.IndexModel
+@{
+    ViewData["Title"] = "审计日志";
+    Layout = "_AdminLayout";
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label">动作</label>
+                <input class="form-control" name="Action" value="@Model.Action" placeholder="如 release_upload" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">操作人</label>
+                <input class="form-control" name="Operator" value="@Model.Operator" placeholder="如 admin" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">开始时间</label>
+                <input class="form-control" type="datetime-local" name="StartAt" value="@(Model.StartAt?.ToString("yyyy-MM-ddTHH:mm"))" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">结束时间</label>
+                <input class="form-control" type="datetime-local" name="EndAt" value="@(Model.EndAt?.ToString("yyyy-MM-ddTHH:mm"))" />
+            </div>
+            <div class="col-md-1">
+                <label class="form-label">每页</label>
+                <select class="form-select" name="PageSize">
+                    <option value="20" selected="@(Model.PageSize == 20)">20</option>
+                    <option value="50" selected="@(Model.PageSize == 50)">50</option>
+                    <option value="100" selected="@(Model.PageSize == 100)">100</option>
+                    <option value="200" selected="@(Model.PageSize == 200)">200</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <input type="hidden" name="PageNo" value="1" />
+                <button type="submit" class="btn btn-primary">筛选</button>
+                <a href="/Admin/AuditLogs" class="btn btn-outline-secondary">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <div class="text-muted">共 @Model.TotalCount 条，当前第 @Model.PageNo / @Model.TotalPages 页</div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead>
+                <tr>
+                    <th style="width:90px">ID</th>
+                    <th style="width:180px">时间</th>
+                    <th style="width:160px">动作</th>
+                    <th style="width:140px">目标类型</th>
+                    <th style="width:100px">目标ID</th>
+                    <th style="width:120px">操作人</th>
+                    <th style="width:150px">IP</th>
+                    <th>详情</th>
+                </tr>
+            </thead>
+            <tbody>
+            @if (Model.Items.Count == 0)
+            {
+                <tr><td colspan="8" class="text-muted">暂无记录</td></tr>
+            }
+            else
+            {
+                @foreach (var r in Model.Items)
+                {
+                    <tr>
+                        <td>@r.Id</td>
+                        <td>@r.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                        <td>@r.Action</td>
+                        <td>@r.TargetType</td>
+                        <td>@(r.TargetId?.ToString() ?? "-")</td>
+                        <td>@(r.Operator ?? "-")</td>
+                        <td>@(r.Ip ?? "-")</td>
+                        <td>
+                            <div>@r.DetailSummary</div>
+                            @if (!string.IsNullOrWhiteSpace(r.DetailJson))
+                            {
+                                <details class="mt-1">
+                                    <summary class="text-muted">原始 JSON</summary>
+                                    <code>@r.DetailJson</code>
+                                </details>
+                            }
+                        </td>
+                    </tr>
+                }
+            }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<nav class="mt-3">
+    <ul class="pagination mb-0">
+        <li class="page-item @(Model.PageNo <= 1 ? "disabled" : "")">
+            <a class="page-link"
+               href="/Admin/AuditLogs?Action=@Model.Action&Operator=@Model.Operator&StartAt=@(Model.StartAt?.ToString("yyyy-MM-ddTHH:mm"))&EndAt=@(Model.EndAt?.ToString("yyyy-MM-ddTHH:mm"))&PageSize=@Model.PageSize&PageNo=@(Model.PageNo - 1)">上一页</a>
+        </li>
+
+        @{
+            var start = Math.Max(1, Model.PageNo - 2);
+            var end = Math.Min(Model.TotalPages, Model.PageNo + 2);
+        }
+        @for (var p = start; p <= end; p++)
+        {
+            <li class="page-item @(p == Model.PageNo ? "active" : "")">
+                <a class="page-link"
+                   href="/Admin/AuditLogs?Action=@Model.Action&Operator=@Model.Operator&StartAt=@(Model.StartAt?.ToString("yyyy-MM-ddTHH:mm"))&EndAt=@(Model.EndAt?.ToString("yyyy-MM-ddTHH:mm"))&PageSize=@Model.PageSize&PageNo=@p">@p</a>
+            </li>
+        }
+
+        <li class="page-item @(Model.PageNo >= Model.TotalPages ? "disabled" : "")">
+            <a class="page-link"
+               href="/Admin/AuditLogs?Action=@Model.Action&Operator=@Model.Operator&StartAt=@(Model.StartAt?.ToString("yyyy-MM-ddTHH:mm"))&EndAt=@(Model.EndAt?.ToString("yyyy-MM-ddTHH:mm"))&PageSize=@Model.PageSize&PageNo=@(Model.PageNo + 1)">下一页</a>
+        </li>
+    </ul>
+</nav>
+

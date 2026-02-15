@@ -1,4 +1,4 @@
-@page "/Admin/Deployments"
+﻿@page "/Admin/Deployments"
 @model CodeReleasePlatform.Web.Pages.Admin.Deployments.IndexModel
 @using CodeReleasePlatform.Web.Models
 @{
@@ -146,7 +146,7 @@
                             </div>
                             <div class="card-footer bg-transparent">
                                 <div class="d-flex gap-2">
-                                    @if (env.LastDeploymentId.HasValue && env.LastStatus != (int)DeploymentStatus.Running)
+                                    @if (env.LastDeploymentId.HasValue && env.LastStatus != (int)DeploymentStatus.Running && env.LastStatus != (int)DeploymentStatus.Success)
                                     {
                                         <form method="post" asp-page-handler="Run">
                                             <input type="hidden" name="AppId" value="@Model.AppId" />
@@ -158,7 +158,7 @@
                                     {
                                         <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments/Logs?DeploymentId=@env.LastDeploymentId.Value">日志</a>
                                     }
-                                    @if (env.LastDeploymentId.HasValue && env.LastStatus == (int)DeploymentStatus.Running)
+                                    @if (env.LastDeploymentId.HasValue && (env.LastStatus == (int)DeploymentStatus.Running || env.LastStatus == (int)DeploymentStatus.Success))
                                     {
                                         <form method="post" asp-page-handler="Stop">
                                             <input type="hidden" name="AppId" value="@Model.AppId" />
@@ -175,3 +175,4 @@
         }
     </div>
 </div>
+

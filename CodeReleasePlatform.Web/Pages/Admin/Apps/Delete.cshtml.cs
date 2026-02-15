@@ -1,5 +1,6 @@
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Apps;
 public class DeleteModel : PageModel
 {
     private readonly ReleaseDbContext _db;
-    public DeleteModel(ReleaseDbContext db) => _db = db;
+    private readonly AuditLogService _auditLog;
+    public DeleteModel(ReleaseDbContext db, AuditLogService auditLog)
+    {
+        _db = db;
+        _auditLog = auditLog;
+    }
 
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -78,6 +84,19 @@ public class DeleteModel : PageModel
             _db.RelApps.Remove(e);
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
+            await _auditLog.WriteAsync(
+                action: "app_delete",
+                targetType: "app",
+                targetId: e.Id,
+                httpContext: HttpContext,
+                detail: new
+                {
+                    e.AppKey,
+                    releaseCount = releases.Count,
+                    envCount = envs.Count,
+                    deploymentCount = deployments.Count,
+                    installerCount = installerPackages.Count
+                });
             return Redirect("/Admin/Apps");
         }
         catch (DbUpdateException)

@@ -1,0 +1,170 @@
+﻿@page "/Admin/Environments"
+@model CodeReleasePlatform.Web.Pages.Admin.Environments.IndexModel
+@using CodeReleasePlatform.Web.Models
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "环境管理";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">环境管理</h4>
+    <a class="btn btn-primary btn-sm" href="/Admin/Environments/Create">新增环境</a>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">应用</label>
+                <select class="form-select" name="AppId" asp-items="Model.AppOptions">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">作用域</label>
+                <select class="form-select" name="EnvScope" asp-items="Model.ScopeOptions">
+                    <option value="">全部</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <div class="form-check mt-4">
+                    <input class="form-check-input" type="checkbox" name="ShowDisabled" value="true" id="showDisabled" @(Model.ShowDisabled ? "checked" : "") />
+                    <label class="form-check-label" for="showDisabled">显示已停用</label>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">每页</label>
+                <select class="form-select" name="PageSize">
+                    <option value="20" selected="@(Model.PageSize == 20)">20</option>
+                    <option value="50" selected="@(Model.PageSize == 50)">50</option>
+                    <option value="100" selected="@(Model.PageSize == 100)">100</option>
+                    <option value="200" selected="@(Model.PageSize == 200)">200</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <input type="hidden" name="PageNo" value="1" />
+                <button type="submit" class="btn btn-primary">筛选</button>
+                <a href="/Admin/Environments" class="btn btn-outline-secondary">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <div class="text-muted">共 @Model.TotalCount 条，当前第 @Model.PageNo / @Model.TotalPages 页</div>
+</div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead>
+                <tr>
+                    <th>应用</th>
+                    <th>环境键</th>
+                    <th>环境名</th>
+                    <th>作用域</th>
+                    <th>基础 URL</th>
+                    <th>部署根目录</th>
+                    <th>状态</th>
+                    <th style="width:220px;">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Model.Items.Count == 0)
+                {
+                    <tr><td colspan="8" class="text-muted">暂无数据</td></tr>
+                }
+                else
+                {
+                    @foreach (var r in Model.Items)
+                    {
+                        <tr>
+                            <td>@r.AppKey - @r.AppName</td>
+                            <td>@r.EnvKey</td>
+                            <td>@r.Name</td>
+                            <td>
+                                @if (r.EnvScope == (int)EnvironmentScope.Frontend)
+                                {
+                                    <span class="badge bg-info">前端</span>
+                                }
+                                else if (r.EnvScope == (int)EnvironmentScope.Backend)
+                                {
+                                    <span class="badge bg-dark">后端</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">未知</span>
+                                }
+                            </td>
+                            <td>@(string.IsNullOrWhiteSpace(r.BaseUrl) ? "-" : r.BaseUrl)</td>
+                            <td>@(string.IsNullOrWhiteSpace(r.DeployRoot) ? "-" : r.DeployRoot)</td>
+                            <td>
+                                @if (r.IsEnabled)
+                                {
+                                    <span class="badge bg-success">启用</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary">停用</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="d-flex gap-2">
+                                    <a class="btn btn-outline-secondary btn-sm" href="/Admin/Environments/Edit?id=@r.Id">编辑</a>
+                                    @if (r.IsEnabled)
+                                    {
+                                        <form method="post" asp-page-handler="Toggle" asp-route-id="@r.Id" asp-route-enabled="false" onsubmit="return confirm('确认停用该环境？');">
+                                            <input type="hidden" name="AppId" value="@Model.AppId" />
+                                            <input type="hidden" name="EnvScope" value="@Model.EnvScope" />
+                                            <input type="hidden" name="ShowDisabled" value="@Model.ShowDisabled" />
+                                            <input type="hidden" name="PageNo" value="@Model.PageNo" />
+                                            <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                            <button type="submit" class="btn btn-outline-danger btn-sm">停用</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-page-handler="Toggle" asp-route-id="@r.Id" asp-route-enabled="true">
+                                            <input type="hidden" name="AppId" value="@Model.AppId" />
+                                            <input type="hidden" name="EnvScope" value="@Model.EnvScope" />
+                                            <input type="hidden" name="ShowDisabled" value="@Model.ShowDisabled" />
+                                            <input type="hidden" name="PageNo" value="@Model.PageNo" />
+                                            <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                            <button type="submit" class="btn btn-outline-primary btn-sm">启用</button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<nav class="mt-3">
+    <ul class="pagination mb-0">
+        <li class="page-item @(Model.PageNo <= 1 ? "disabled" : "")">
+            <a class="page-link"
+               href="/Admin/Environments?AppId=@Model.AppId&EnvScope=@Model.EnvScope&ShowDisabled=@Model.ShowDisabled&PageSize=@Model.PageSize&PageNo=@(Model.PageNo - 1)">上一页</a>
+        </li>
+
+        @{
+            var start = Math.Max(1, Model.PageNo - 2);
+            var end = Math.Min(Model.TotalPages, Model.PageNo + 2);
+        }
+        @for (var p = start; p <= end; p++)
+        {
+            <li class="page-item @(p == Model.PageNo ? "active" : "")">
+                <a class="page-link"
+                   href="/Admin/Environments?AppId=@Model.AppId&EnvScope=@Model.EnvScope&ShowDisabled=@Model.ShowDisabled&PageSize=@Model.PageSize&PageNo=@p">@p</a>
+            </li>
+        }
+
+        <li class="page-item @(Model.PageNo >= Model.TotalPages ? "disabled" : "")">
+            <a class="page-link"
+               href="/Admin/Environments?AppId=@Model.AppId&EnvScope=@Model.EnvScope&ShowDisabled=@Model.ShowDisabled&PageSize=@Model.PageSize&PageNo=@(Model.PageNo + 1)">下一页</a>
+        </li>
+    </ul>
+</nav>

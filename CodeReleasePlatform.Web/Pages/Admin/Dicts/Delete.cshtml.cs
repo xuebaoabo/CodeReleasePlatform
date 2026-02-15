@@ -1,5 +1,6 @@
-using CodeReleasePlatform.Web.Data;
+﻿using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
     public class DeleteModel : PageModel
     {
         private readonly ReleaseDbContext _db; // TODO
-        public DeleteModel(ReleaseDbContext db) => _db = db;
+        private readonly AuditLogService _auditLog;
+        public DeleteModel(ReleaseDbContext db, AuditLogService auditLog)
+        {
+            _db = db;
+            _auditLog = auditLog;
+        }
 
         [BindProperty]
         public InputModel Input { get; set; } = new();
@@ -63,6 +69,13 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
 
                 await _db.SaveChangesAsync();
                 await tx.CommitAsync();
+
+                await _auditLog.WriteAsync(
+                    action: "dict_type_delete",
+                    targetType: "dict_type",
+                    targetId: Input.Id,
+                    httpContext: HttpContext,
+                    detail: new { itemCount = items.Count() });
 
                 return RedirectToPage("./Index", new { flash = "删除成功" });
             }

@@ -7,10 +7,14 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Options;
 
 namespace CodeReleasePlatform.Web.Services;
 
+/// <summary>
+/// 安装器打包服务：组装资源、生成 manifest，并把 payload 附加到运行时 EXE。
+/// </summary>
 public class InstallerPackageService
 {
     private const string PayloadMagic = "CRPZP001";
@@ -18,13 +22,24 @@ public class InstallerPackageService
     private static readonly SemaphoreSlim BuildLock = new(1, 1);
     private readonly StorageOptions _storage;
     private readonly IOptionsMonitor<InstallerBuildOptions> _optionsMonitor;
+    private readonly IWebHostEnvironment _env;
 
-    public InstallerPackageService(IOptions<StorageOptions> storage, IOptionsMonitor<InstallerBuildOptions> options)
+    /// <summary>
+    /// 初始化安装器打包服务所需的配置与运行环境。
+    /// </summary>
+    public InstallerPackageService(
+        IOptions<StorageOptions> storage,
+        IOptionsMonitor<InstallerBuildOptions> options,
+        IWebHostEnvironment env)
     {
         _storage = storage.Value;
         _optionsMonitor = options;
+        _env = env;
     }
 
+    /// <summary>
+    /// 对外打包入口，串行执行避免并发构建互相干扰。
+    /// </summary>
     public async Task<InstallerBuildResult> BuildAsync(InstallerBuildRequest request, CancellationToken cancellationToken)
     {
         await BuildLock.WaitAsync(cancellationToken);
@@ -38,6 +53,9 @@ public class InstallerPackageService
         }
     }
 
+    /// <summary>
+    /// 执行一次完整打包流程并返回产物信息。
+    /// </summary>
     private async Task<InstallerBuildResult> BuildInternalAsync(InstallerBuildRequest request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(_storage.InstallerRoot))
@@ -51,7 +69,8 @@ public class InstallerPackageService
         if (!File.Exists(runtimeExePath))
             throw new InvalidOperationException($"Installer runtime EXE not found: {runtimeExePath}");
 
-        var prepared = await PrepareResourcesAsync(request, options.ManifestTemplatePath, cancellationToken);
+        var resolvedTemplatePath = ResolveManifestTemplatePath(options.ManifestTemplatePath);
+        var prepared = await PrepareResourcesAsync(request, resolvedTemplatePath, cancellationToken);
         var payloadZipPath = Path.Combine(prepared.WorkRoot, "payload.zip");
         CreatePayloadZip(prepared.ResourcesDir, payloadZipPath);
 
@@ -72,6 +91,9 @@ public class InstallerPackageService
         };
     }
 
+    /// <summary>
+    /// 准备构建资源目录并生成 install.manifest.json。
+    /// </summary>
     private async Task<PreparedResources> PrepareResourcesAsync(
         InstallerBuildRequest request,
         string? manifestTemplatePath,
@@ -141,6 +163,45 @@ public class InstallerPackageService
         };
     }
 
+    /// <summary>
+    /// 解析并校验 manifest 模板路径，支持相对路径与绝对路径。
+    /// </summary>
+    private string? ResolveManifestTemplatePath(string? configuredPath)
+    {
+        var defaultPath = Path.Combine(_env.ContentRootPath, "Resources", "install.manifest.template.json");
+        if (string.IsNullOrWhiteSpace(configuredPath))
+        {
+            return File.Exists(defaultPath) ? defaultPath : null;
+        }
+
+        var raw = configuredPath.Trim();
+        var candidates = new List<string>();
+        if (Path.IsPathRooted(raw))
+        {
+            candidates.Add(raw);
+        }
+        else
+        {
+            candidates.Add(Path.GetFullPath(Path.Combine(_env.ContentRootPath, raw)));
+            candidates.Add(Path.GetFullPath(raw));
+        }
+
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Manifest template not found. Configured: {raw}. " +
+            $"Recommended: {_env.ContentRootPath}\\Resources\\install.manifest.template.json");
+    }
+
+    /// <summary>
+    /// 将 Resources 目录打成 payload.zip。
+    /// </summary>
     private static void CreatePayloadZip(string resourcesDir, string payloadZipPath)
     {
         if (File.Exists(payloadZipPath))
@@ -155,6 +216,9 @@ public class InstallerPackageService
         }
     }
 
+    /// <summary>
+    /// 将 payload 追加到运行时 EXE 末尾并写入 trailer。
+    /// </summary>
     private static void AppendPayloadToRuntime(string runtimeExePath, string payloadZipPath, string outputPath)
     {
         var runtimeFull = Path.GetFullPath(runtimeExePath);
@@ -175,6 +239,9 @@ public class InstallerPackageService
         }
     }
 
+    /// <summary>
+    /// 构造 payload trailer（魔数 + payload 长度）。
+    /// </summary>
     private static byte[] BuildPayloadTrailer(long payloadLength)
     {
         var trailer = new byte[PayloadTrailerSize];
@@ -184,6 +251,9 @@ public class InstallerPackageService
         return trailer;
     }
 
+    /// <summary>
+    /// 计算文件大小与 SHA256。
+    /// </summary>
     private static async Task<(long Size, string Sha256)> ComputeFileHashAsync(string filePath, CancellationToken cancellationToken)
     {
         await using var fs = File.OpenRead(filePath);
@@ -193,6 +263,9 @@ public class InstallerPackageService
         return (size, sha256);
     }
 
+    /// <summary>
+    /// 生成最终 install.manifest.json 内容。
+    /// </summary>
     private static string BuildManifestJson(
         string? baseManifestPath,
         string? installRootName,
@@ -229,6 +302,9 @@ public class InstallerPackageService
         return node.ToJsonString(options);
     }
 
+    /// <summary>
+    /// 构建核心安装项（前端、后端、启动器、快捷方式）。
+    /// </summary>
     private static JsonArray BuildCoreItems(JsonArray templateItems, string? shortcutTitle)
     {
         JsonObject? FindById(string id)
@@ -286,6 +362,9 @@ public class InstallerPackageService
         return new JsonArray { back, front, start, shortcut };
     }
 
+    /// <summary>
+    /// 构建 SQL Server 安装项配置节点。
+    /// </summary>
     private static JsonObject BuildSqlItem(SqlManifestOptions options)
     {
         var displayName = string.IsNullOrWhiteSpace(options.DisplayName) ? "SQL Server" : options.DisplayName!.Trim();
@@ -331,6 +410,9 @@ public class InstallerPackageService
         };
     }
 
+    /// <summary>
+    /// 更新启动器 zip 内的 start.config.json。
+    /// </summary>
     private static void UpdateStartConfigInZip(string zipPath, string json)
     {
         using var archive = ZipFile.Open(zipPath, ZipArchiveMode.Update);
@@ -342,6 +424,9 @@ public class InstallerPackageService
         writer.Write(json);
     }
 
+    /// <summary>
+    /// 资源准备阶段的中间结果对象。
+    /// </summary>
     private sealed class PreparedResources
     {
         public string WorkRoot { get; set; } = "";
@@ -353,6 +438,9 @@ public class InstallerPackageService
         public string StartZipPath { get; set; } = "";
     }
 
+    /// <summary>
+    /// SQL 安装项在 manifest 中所需的配置参数。
+    /// </summary>
     private sealed class SqlManifestOptions
     {
         public string FileName { get; set; } = "";
@@ -366,6 +454,9 @@ public class InstallerPackageService
     }
 }
 
+/// <summary>
+/// 安装器打包输入参数。
+/// </summary>
 public class InstallerBuildRequest
 {
     public string AppKey { get; set; } = "";
@@ -403,6 +494,9 @@ public class InstallerBuildRequest
     public string? SqlInitSqlFileName { get; set; }
 }
 
+/// <summary>
+/// 安装器打包结果信息。
+/// </summary>
 public class InstallerBuildResult
 {
     public string PackagePath { get; set; } = "";

@@ -1,32 +1,43 @@
-using CodeReleasePlatform.Web.Data;
+﻿using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using Microsoft.Data.SqlClient;
 using System.ComponentModel.DataAnnotations;
 using System.Security.Cryptography;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Releases;
 
-// 上传版本包并落库。
+/// <summary>
+/// 版本上传页面模型，负责上传 release 包并写入数据库。
+/// </summary>
 public class UploadModel : PageModel
 {
     private readonly ReleaseDbContext _db;
     private readonly StorageOptions _storage;
+    private readonly AuditLogService _auditLog;
 
-    public UploadModel(ReleaseDbContext db, IOptions<StorageOptions> storage)
+    /// <summary>
+    /// 初始化版本上传页面模型依赖。
+    /// </summary>
+    public UploadModel(ReleaseDbContext db, IOptions<StorageOptions> storage, AuditLogService auditLog)
     {
         _db = db;
         _storage = storage.Value;
+        _auditLog = auditLog;
     }
 
     public SelectList AppOptions { get; set; } = default!;
     public SelectList PackageTypeOptions { get; set; } = default!;
     public string? ResultMessage { get; set; }
 
-    // 上传表单模型。
+    /// <summary>
+    /// 版本上传表单输入模型。
+    /// </summary>
     public class InputModel
     {
         [Required]
@@ -46,14 +57,18 @@ public class UploadModel : PageModel
 
     [BindProperty] public InputModel Input { get; set; } = new();
 
-    // 初始化下拉数据。
+    /// <summary>
+    /// 加载上传页所需下拉数据。
+    /// </summary>
     public async Task OnGetAsync()
     {
         await LoadAppsAsync();
         LoadPackageTypes();
     }
 
-    // 处理上传：保存 zip 到磁盘并写 rel_release。
+    /// <summary>
+    /// 处理版本包上传、落盘、入库与审计写入。
+    /// </summary>
     public async Task<IActionResult> OnPostAsync()
     {
         await LoadAppsAsync();
@@ -61,7 +76,6 @@ public class UploadModel : PageModel
 
         if (!ModelState.IsValid) return Page();
 
-        // 基础检查
         if (!Input.ZipFile.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
         {
             ModelState.AddModelError("Input.ZipFile", "只允许上传 .zip 文件");
@@ -82,7 +96,6 @@ public class UploadModel : PageModel
             return Page();
         }
 
-        // 同 app 下 version 唯一
         var exists = await _db.RelReleases.AnyAsync(r =>
             r.AppId == Input.AppId
             && r.Version == version
@@ -93,32 +106,29 @@ public class UploadModel : PageModel
             return Page();
         }
 
-        // 存储目录：{PackageRoot}\{appKey}\{version}\
         var appKey = app.AppKey.Trim();
         var dir = Path.Combine(_storage.PackageRoot, appKey, version);
         Directory.CreateDirectory(dir);
 
-        // 保存为时间+guid，避免重名
         var fileName = $"{DateTime.Now:yyyyMMddHHmmss}_{Guid.NewGuid():N}.zip";
         var fullPath = Path.Combine(dir, fileName);
 
         long size;
         string sha256;
 
-        // 写文件
         await using (var fs = System.IO.File.Create(fullPath))
         {
             await Input.ZipFile.CopyToAsync(fs);
             size = fs.Length;
         }
 
-        // 计算 sha256
         await using (var fs = System.IO.File.OpenRead(fullPath))
         {
             var hash = await SHA256.HashDataAsync(fs);
             sha256 = Convert.ToHexString(hash).ToLowerInvariant();
         }
 
+        var op = User.Identity?.Name ?? "system";
         var rel = new RelRelease
         {
             AppId = Input.AppId,
@@ -128,19 +138,70 @@ public class UploadModel : PageModel
             PackagePath = fullPath,
             PackageSha256 = sha256,
             PackageSize = size,
-            UploadedBy = "admin",
+            UploadedBy = op,
             UploadedAt = DateTime.Now,
             IsDeleted = false
         };
 
         _db.RelReleases.Add(rel);
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsReleaseUniqueConflict(ex))
+        {
+            TryDeleteUploadedFile(fullPath);
+            ModelState.AddModelError("Input.Version", "同一应用下，该版本与包类型组合已存在。");
+            return Page();
+        }
 
-        ResultMessage = $"上传成功：{appKey}/{version}，size={size} bytes，sha256={sha256}";
+        await _auditLog.WriteAsync(
+            action: "release_upload",
+            targetType: "release",
+            targetId: rel.Id,
+            httpContext: HttpContext,
+            detail: new { appId = rel.AppId, appKey, rel.Version, rel.PackageType, rel.PackageSize });
+
+        ResultMessage = $"上传成功：{appKey}/{version}，size={size} bytes";
         return Page();
     }
 
-    // 加载应用下拉。
+    /// <summary>
+    /// 判断数据库异常是否为 rel_release 唯一键冲突。
+    /// </summary>
+    private static bool IsReleaseUniqueConflict(DbUpdateException ex)
+    {
+        if (ex.InnerException is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
+        {
+            var message = sqlEx.Message;
+            return message.Contains("ux_rel_release_app_version_type", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("ux_rel_release_app_version", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// 上传入库失败时尝试删除已写入的临时包文件。
+    /// </summary>
+    private static void TryDeleteUploadedFile(string path)
+    {
+        try
+        {
+            if (System.IO.File.Exists(path))
+            {
+                System.IO.File.Delete(path);
+            }
+        }
+        catch
+        {
+            // Ignore cleanup failure; user will retry upload.
+        }
+    }
+
+    /// <summary>
+    /// 加载应用下拉选项。
+    /// </summary>
     private async Task LoadAppsAsync()
     {
         var apps = await _db.RelApps
@@ -152,7 +213,9 @@ public class UploadModel : PageModel
         AppOptions = new SelectList(apps, "Id", "Display");
     }
 
-    // 固定包类型下拉。
+    /// <summary>
+    /// 加载包类型下拉选项。
+    /// </summary>
     private void LoadPackageTypes()
     {
         var items = new[]

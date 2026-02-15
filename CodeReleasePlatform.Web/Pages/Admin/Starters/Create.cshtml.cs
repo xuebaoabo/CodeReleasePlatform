@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
@@ -13,11 +14,13 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Starters;
 public class CreateModel : PageModel
 {
     private readonly ReleaseDbContext _db;
+    private readonly AuditLogService _auditLog;
     private readonly StorageOptions _storage;
 
-    public CreateModel(ReleaseDbContext db, IOptions<StorageOptions> storage)
+    public CreateModel(ReleaseDbContext db, AuditLogService auditLog, IOptions<StorageOptions> storage)
     {
         _db = db;
+        _auditLog = auditLog;
         _storage = storage.Value;
     }
 
@@ -95,6 +98,12 @@ public class CreateModel : PageModel
 
         _db.RelStarterPackages.Add(rel);
         await _db.SaveChangesAsync();
+        await _auditLog.WriteAsync(
+            action: "starter_upload",
+            targetType: "starter",
+            targetId: rel.Id,
+            httpContext: HttpContext,
+            detail: new { rel.Name, rel.PackagePath, rel.PackageSize });
 
         ResultMessage = $"上传成功：{rel.Name}";
         return RedirectToPage("/Admin/Starters/Index");

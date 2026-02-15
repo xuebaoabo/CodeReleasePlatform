@@ -1,5 +1,6 @@
-using CodeReleasePlatform.Web.Data;
+﻿using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -14,8 +15,13 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
     public class EditModel : PageModel
     {
         private readonly ReleaseDbContext _db; // TODO
+        private readonly AuditLogService _auditLog;
 
-        public EditModel(ReleaseDbContext db) => _db = db;
+        public EditModel(ReleaseDbContext db, AuditLogService auditLog)
+        {
+            _db = db;
+            _auditLog = auditLog;
+        }
 
         [BindProperty]
         public InputModel Input { get; set; } = new();
@@ -96,6 +102,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
             try
             {
                 await _db.SaveChangesAsync();
+                await _auditLog.WriteAsync(
+                    action: "dict_type_edit",
+                    targetType: "dict_type",
+                    targetId: entity.Id,
+                    httpContext: HttpContext,
+                    detail: new { entity.Code, entity.Name, entity.IsEnabled });
                 return RedirectToPage("./Index", new { flash = "保存成功" });
             }
             catch (DbUpdateConcurrencyException)

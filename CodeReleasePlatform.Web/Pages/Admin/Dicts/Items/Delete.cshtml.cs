@@ -1,5 +1,6 @@
-using CodeReleasePlatform.Web.Data;
+﻿using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +14,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
     public class DeleteModel : PageModel
     {
         private readonly ReleaseDbContext _db; // TODO
-        public DeleteModel(ReleaseDbContext db) => _db = db;
+        private readonly AuditLogService _auditLog;
+        public DeleteModel(ReleaseDbContext db, AuditLogService auditLog)
+        {
+            _db = db;
+            _auditLog = auditLog;
+        }
 
         [BindProperty]
         public InputModel Input { get; set; } = new();
@@ -52,6 +58,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
             {
                 _db.Remove(entity);
                 await _db.SaveChangesAsync();
+                await _auditLog.WriteAsync(
+                    action: "dict_item_delete",
+                    targetType: "dict_item",
+                    targetId: entity.Id,
+                    httpContext: HttpContext,
+                    detail: new { entity.TypeId });
                 return RedirectToPage("./Index", new { typeId = Input.TypeId, flash = "删除成功" });
             }
             catch (DbUpdateConcurrencyException)

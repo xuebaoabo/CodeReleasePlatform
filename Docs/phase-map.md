@@ -1,0 +1,55 @@
+﻿# 项目阶段思维导图（CodeReleasePlatform）
+
+```mermaid
+mindmap
+  root((CodeReleasePlatform))
+    已完成
+      Apps CRUD
+      Releases
+        上传
+        列表
+        软删
+      Deployments
+        环境创建/编辑
+        部署执行
+        运行/停止
+        日志查看
+      Dicts
+        类型CRUD
+        字典项CRUD
+      Starters
+        上传
+        编辑
+        软删
+      SqlPackages
+        上传
+        编辑
+        软删
+        启用控制
+      Installers
+        组合生成
+        下载
+        软删
+      InstallerRuntime
+        上传
+        下载
+        更新Runtime路径
+    待补充
+      Admin鉴权
+      审计日志写入与展示
+      Releases下载能力
+      独立环境管理页面
+    风险
+      ManifestTemplatePath路径无效
+      Releases唯一约束不一致风险
+      Deploy可能产生Pending脏记录
+      Success状态未闭环
+    机制
+      每次会话结束更新phase-status
+      固定四块
+        已完成
+        待补充
+        风险
+        下一步
+      记录关键文件路径
+```

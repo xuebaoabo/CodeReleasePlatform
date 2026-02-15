@@ -1,4 +1,4 @@
-using System.Diagnostics;
+﻿using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Text;
@@ -9,13 +9,13 @@ using Microsoft.Extensions.Logging;
 
 namespace CodeReleasePlatform.Web.Services;
 
-// 本地部署服务：解压后端包并启动进程。
+// 本地部署服务：解压后端包并启动进程�?
 public class DeploymentService
 {
     private readonly ReleaseDbContext _db;
     private readonly ILogger<DeploymentService> _logger;
 
-    // 部署日志输出路径。
+    // 部署日志输出路径�?
     public class DeploymentResult
     {
         public string StdoutPath { get; set; } = "";
@@ -28,7 +28,7 @@ public class DeploymentService
         _logger = logger;
     }
 
-    // 手动停止运行中的部署。
+    // 手动停止运行中的部署�?
     public async Task StopDeploymentAsync(long deploymentId)
     {
         var deployment = await _db.RelDeployments.FirstOrDefaultAsync(d => d.Id == deploymentId);
@@ -47,7 +47,10 @@ public class DeploymentService
         await _db.SaveChangesAsync();
     }
 
-    // 执行后端部署，确保同一应用仅一个版本处于运行态。
+    // 执行后端部署，确保同一应用仅一个版本处于运行态�?
+    /// <summary>
+    /// 执行后端部署并在启动成功后写入成功状态。
+    /// </summary>
     public async Task<DeploymentResult> DeployBackendAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath, string startCommand)
     {
         await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
@@ -65,9 +68,9 @@ public class DeploymentService
         }
 
         deployment.ProcessId = process?.Id;
-        deployment.Status = (int)DeploymentStatus.Running;
+        deployment.Status = (int)DeploymentStatus.Success;
         deployment.StartedAt = DateTime.Now;
-        deployment.FinishedAt = null;
+        deployment.FinishedAt = DateTime.Now;
         deployment.StartCommand = startCommand;
         deployment.DeployPath = actualDeployPath;
 
@@ -75,7 +78,10 @@ public class DeploymentService
         return result;
     }
 
-    // 执行前端部署：生成 nginx.conf 并启动 nginx。
+    // 执行前端部署：生�?nginx.conf 并启�?nginx�?
+    /// <summary>
+    /// 执行前端部署并在启动成功后写入成功状态。
+    /// </summary>
     public async Task<DeploymentResult> DeployFrontendAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath)
     {
         await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
@@ -102,16 +108,16 @@ public class DeploymentService
         }
 
         deployment.ProcessId = process.Id;
-        deployment.Status = (int)DeploymentStatus.Running;
+        deployment.Status = (int)DeploymentStatus.Success;
         deployment.StartedAt = DateTime.Now;
-        deployment.FinishedAt = null;
+        deployment.FinishedAt = DateTime.Now;
         deployment.DeployPath = actualDeployPath;
 
         await _db.SaveChangesAsync();
         return result;
     }
 
-    // 启动已部署目录，不做解压覆盖。
+    // 启动已部署目录，不做解压覆盖�?
     public async Task<DeploymentResult> StartExistingAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath, string startCommand)
     {
         await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
@@ -136,7 +142,7 @@ public class DeploymentService
         return result;
     }
 
-    // 启动已部署的前端目录（nginx）。
+    // 启动已部署的前端目录（nginx）�?
     public async Task<DeploymentResult> StartExistingFrontendAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath)
     {
         await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
@@ -168,14 +174,18 @@ public class DeploymentService
         return result;
     }
 
-    // 停止同应用下的运行中部署，避免多个版本同时运行。
+    // 停止同应用下的运行中部署，避免多个版本同时运行�?
+    /// <summary>
+    /// 停止同一应用同作用域下处于运行态或已完成态但进程仍在的部署。
+    /// </summary>
     private async Task StopRunningDeploymentsAsync(long appId, int envScope)
     {
         var running = await _db.RelDeployments
             .Include(d => d.Release)
             .Where(d => d.Release.AppId == appId
                 && d.Env.EnvScope == envScope
-                && d.Status == (int)DeploymentStatus.Running)
+                && (d.Status == (int)DeploymentStatus.Running
+                    || d.Status == (int)DeploymentStatus.Success))
             .ToListAsync();
 
         foreach (var d in running)
@@ -190,7 +200,7 @@ public class DeploymentService
         }
     }
 
-    // 创建干净的部署目录，避免旧文件残留。
+    // 创建干净的部署目录，避免旧文件残留�?
     private static string PrepareDirectory(string deployPath)
     {
         if (!Directory.Exists(deployPath))
@@ -199,7 +209,7 @@ public class DeploymentService
             return deployPath;
         }
 
-        // 进程退出可能有延迟，删除目录时做重试。
+        // 进程退出可能有延迟，删除目录时做重试�?
         const int maxRetries = 5;
         for (var i = 0; i < maxRetries; i++)
         {
@@ -219,13 +229,13 @@ public class DeploymentService
             }
         }
 
-        // 删除失败则落到新目录，避免文件占用导致部署失败。
+        // 删除失败则落到新目录，避免文件占用导致部署失败�?
         var fallback = deployPath + "_run_" + DateTime.Now.ToString("yyyyMMddHHmmss");
         Directory.CreateDirectory(fallback);
         return fallback;
     }
 
-    // 以工作目录启动进程，支持带引号的命令行。
+    // 以工作目录启动进程，支持带引号的命令行�?
     private Process StartProcess(string commandLine, string workingDirectory, string stdoutPath, string stderrPath)
     {
         var (fileName, args) = SplitCommandLine(commandLine);
@@ -235,7 +245,7 @@ public class DeploymentService
             throw new InvalidOperationException("启动命令不能为空。");
         }
 
-        // 如果是相对路径，优先以部署目录作为可执行文件位置。
+        // 如果是相对路径，优先以部署目录作为可执行文件位置�?
         if (!Path.IsPathRooted(fileName))
         {
             var candidate = Path.Combine(workingDirectory, fileName);
@@ -308,14 +318,14 @@ public class DeploymentService
         }
     }
 
-    // 解析前端根目录，优先 dist 目录。
+    // 解析前端根目录，优先 dist 目录�?
     private static string ResolveFrontendRoot(string deployPath)
     {
         var distPath = Path.Combine(deployPath, "dist");
         return Directory.Exists(distPath) ? distPath : deployPath;
     }
 
-    // 生成 nginx.conf 内容，支持用户自定义文本。
+    // 生成 nginx.conf 内容，支持用户自定义文本�?
     private static string BuildNginxConf(RelDeployment deployment, string webRoot, string deployPath)
     {
         var host = string.IsNullOrWhiteSpace(deployment.FrontendHost) ? "0.0.0.0" : deployment.FrontendHost!;
@@ -380,7 +390,7 @@ http {{
         return template;
     }
 
-    // 替换模板变量与常见 include。
+    // 替换模板变量与常�?include�?
     private static string ApplyTemplate(string text, string host, int port, string apiHost, int apiPort, string root, string logsDir, string? mimeTypesPath, string tempDir, string clientBodyTemp, string proxyTemp, string fastcgiTemp, string uwsgiTemp, string scgiTemp)
     {
         var result = text
@@ -465,7 +475,7 @@ http {{
         return string.Empty;
     }
 
-    // 构建 nginx 启动命令。
+    // 构建 nginx 启动命令�?
     private static string BuildNginxCommand(string? nginxExePath, string confPath, string prefixPath)
     {
         if (string.IsNullOrWhiteSpace(nginxExePath))
@@ -475,7 +485,7 @@ http {{
 
         return $"\"{nginxExePath}\" -c \"{confPath}\" -p \"{prefixPath}\"";
     }
-    // 解析命令行的可执行文件与参数。
+    // 解析命令行的可执行文件与参数�?
     private static (string FileName, string Arguments) SplitCommandLine(string commandLine)
     {
         if (string.IsNullOrWhiteSpace(commandLine))
@@ -504,7 +514,7 @@ http {{
         return (trimmed.Substring(0, firstSpace), trimmed.Substring(firstSpace + 1).Trim());
     }
 
-    // 试图停止指定进程。
+    // 试图停止指定进程�?
     private void TryKillProcess(int processId)
     {
         try
@@ -519,7 +529,7 @@ http {{
         }
     }
 
-    // 准备日志目录与文件路径。
+    // 准备日志目录与文件路径�?
     private static DeploymentResult PrepareLogFiles(string deployPath)
     {
         var logDir = Path.Combine(deployPath, "_logs");
@@ -532,3 +542,4 @@ http {{
         };
     }
 }
+

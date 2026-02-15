@@ -1,4 +1,4 @@
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations;
 using System.IO;
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
@@ -10,16 +10,24 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Deployments;
 
-// 新增部署环境并执行后端部署。
+// 鏂板閮ㄧ讲鐜骞舵墽琛屽悗绔儴缃层€?
+/// <summary>
+/// 部署执行页面模型，负责环境配置与前后端发布动作。
+/// </summary>
 public class DeployModel : PageModel
 {
     private readonly ReleaseDbContext _db;
     private readonly DeploymentService _deploymentService;
+    private readonly AuditLogService _auditLog;
 
-    public DeployModel(ReleaseDbContext db, DeploymentService deploymentService)
+    /// <summary>
+    /// 初始化部署执行页面模型依赖。
+    /// </summary>
+    public DeployModel(ReleaseDbContext db, DeploymentService deploymentService, AuditLogService auditLog)
     {
         _db = db;
         _deploymentService = deploymentService;
+        _auditLog = auditLog;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -41,7 +49,9 @@ public class DeployModel : PageModel
 
     public bool IsEdit => Edit || (EnvId.HasValue && !AppId.HasValue);
 
-    // 部署表单模型。
+    /// <summary>
+    /// 部署提交表单输入模型。
+    /// </summary>
     public class InputModel
     {
         [Range(1, long.MaxValue)]
@@ -92,7 +102,10 @@ public class DeployModel : PageModel
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    // 加载下拉与默认值。
+    // 鍔犺浇涓嬫媺涓庨粯璁ゅ€笺€?
+    /// <summary>
+    /// 加载页面初始数据与默认值。
+    /// </summary>
     public async Task OnGetAsync()
     {
         if (!Edit && EnvId.HasValue && !AppId.HasValue)
@@ -102,10 +115,14 @@ public class DeployModel : PageModel
         await LoadOptionsAsync(hydrateDefaults: true);
     }
 
-    // 执行部署。
+    // 鎵ц閮ㄧ讲銆?
+    /// <summary>
+    /// 处理部署提交，创建部署记录并触发部署服务。
+    /// </summary>
     public async Task<IActionResult> OnPostAsync()
     {
         var isEdit = IsEdit;
+        var op = User.Identity?.Name ?? "system";
         await LoadOptionsAsync(hydrateDefaults: false);
 
         if (isEdit)
@@ -159,6 +176,23 @@ public class DeployModel : PageModel
             return Page();
         }
 
+        if (release.PackageType == (int)ReleasePackageType.Frontend)
+        {
+            if (string.IsNullOrWhiteSpace(Input.NginxExePath))
+            {
+                ModelState.AddModelError("Input.NginxExePath", "nginx.exe 路径不能为空。");
+                return Page();
+            }
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(startCommand))
+            {
+                ModelState.AddModelError("Input.StartCommand", "启动命令不能为空。");
+                return Page();
+            }
+        }
+
         var deployment = new RelDeployment
         {
             ReleaseId = release.Id,
@@ -172,7 +206,7 @@ public class DeployModel : PageModel
             FrontendPort = Input.FrontendPort,
             NginxExePath = Input.NginxExePath?.Trim(),
             NginxConfText = Input.NginxConfText,
-            Operator = "admin",
+            Operator = op,
             StartedAt = DateTime.Now
         };
 
@@ -183,25 +217,14 @@ public class DeployModel : PageModel
         {
             if (release.PackageType == (int)ReleasePackageType.Frontend)
             {
-                if (string.IsNullOrWhiteSpace(deployment.NginxExePath))
-                {
-                    ModelState.AddModelError("Input.NginxExePath", "nginx.exe 路径不能为空。");
-                    return Page();
-                }
-
                 var result = await _deploymentService.DeployFrontendAsync(release, env, deployment, deployPath);
                 ResultMessage = $"前端部署启动成功：{release.App.AppKey} {release.Version}。日志：{result.StdoutPath}";
             }
             else
             {
-                if (string.IsNullOrWhiteSpace(startCommand))
-                {
-                    ModelState.AddModelError("Input.StartCommand", "启动命令不能为空。");
-                    return Page();
-                }
-
-                deployment.StartCommand = startCommand;
-                var result = await _deploymentService.DeployBackendAsync(release, env, deployment, deployPath, startCommand);
+                var finalStartCommand = startCommand!;
+                deployment.StartCommand = finalStartCommand;
+                var result = await _deploymentService.DeployBackendAsync(release, env, deployment, deployPath, finalStartCommand);
                 ResultMessage = $"部署启动成功：{release.App.AppKey} {release.Version}。日志：{result.StdoutPath}";
             }
         }
@@ -214,10 +237,27 @@ public class DeployModel : PageModel
             ResultMessage = $"部署失败：{ex.Message}";
         }
 
+        await _auditLog.WriteAsync(
+            action: "deployment_execute",
+            targetType: "deployment",
+            targetId: deployment.Id,
+            httpContext: HttpContext,
+            detail: new
+            {
+                deployment.ReleaseId,
+                deployment.EnvId,
+                deployment.Status,
+                deployment.DeployPath,
+                packageType = release.PackageType
+            });
+
         return Page();
     }
 
-    // 加载应用/版本/环境下拉。
+    // 鍔犺浇搴旂敤/鐗堟湰/鐜涓嬫媺銆?
+    /// <summary>
+    /// 加载应用、版本、环境等下拉选项，并回填默认值。
+    /// </summary>
     private async Task LoadOptionsAsync(bool hydrateDefaults)
     {
         if (hydrateDefaults && IsEdit)
@@ -362,6 +402,9 @@ public class DeployModel : PageModel
         }
     }
 
+    /// <summary>
+    /// 编辑模式下回填已有环境和最新部署配置。
+    /// </summary>
     private async Task HydrateExistingAsync()
     {
         if (!EnvId.HasValue)
@@ -413,6 +456,9 @@ public class DeployModel : PageModel
         }
     }
 
+    /// <summary>
+    /// 保存环境和部署参数的编辑结果。
+    /// </summary>
     private async Task<IActionResult> SaveEditAsync()
     {
         if (!ModelState.IsValid)
@@ -486,7 +532,10 @@ public class DeployModel : PageModel
         return RedirectToPage("/Admin/Deployments/Index");
     }
 
-    // 解析环境：选择已有或创建新环境。
+    // 瑙ｆ瀽鐜锛氶€夋嫨宸叉湁鎴栧垱寤烘柊鐜銆?
+    /// <summary>
+    /// 解析目标环境：优先使用已有环境，否则新建环境。
+    /// </summary>
     private async Task<RelEnvironment?> ResolveEnvironmentAsync(int scope)
     {
         if (Input.EnvId.HasValue)
@@ -498,7 +547,7 @@ public class DeployModel : PageModel
             }
             else if (env.AppId != Input.AppId || env.EnvScope != scope)
             {
-                ModelState.AddModelError("Input.EnvId", "环境与应用/类型不匹配。");
+                ModelState.AddModelError("Input.EnvId", "环境与应用或类型不匹配。");
                 return null;
             }
             return env;
@@ -536,7 +585,10 @@ public class DeployModel : PageModel
         return envNew;
     }
 
-    // 构建默认部署路径。
+    // 鏋勫缓榛樿閮ㄧ讲璺緞銆?
+    /// <summary>
+    /// 按规则构建默认部署路径。
+    /// </summary>
     private static string BuildDeployPath(string? deployRoot, string appKey, string version)
     {
         if (string.IsNullOrWhiteSpace(deployRoot))
@@ -547,7 +599,10 @@ public class DeployModel : PageModel
         return Path.Combine(deployRoot, appKey, version);
     }
 
-    // 根据版本包类型解析环境作用域。
+    // 鏍规嵁鐗堟湰鍖呯被鍨嬭В鏋愮幆澧冧綔鐢ㄥ煙銆?
+    /// <summary>
+    /// 根据包类型映射环境作用域（前端/后端）。
+    /// </summary>
     private static int ResolveEnvScope(int packageType)
     {
         return packageType == (int)ReleasePackageType.Frontend
@@ -555,7 +610,10 @@ public class DeployModel : PageModel
             : (int)EnvironmentScope.Backend;
     }
 
-    // 根据当前选择的版本获取环境作用域。
+    // 鏍规嵁褰撳墠閫夋嫨鐨勭増鏈幏鍙栫幆澧冧綔鐢ㄥ煙銆?
+    /// <summary>
+    /// 根据当前选择的版本推断环境作用域。
+    /// </summary>
     private async Task<int?> ResolveEnvScopeAsync()
     {
         if (Input.ReleaseId <= 0)
@@ -577,7 +635,10 @@ public class DeployModel : PageModel
         return ResolveEnvScope(release);
     }
 
-    // 生成默认 nginx.conf 模板（带变量占位）。
+    // 鐢熸垚榛樿 nginx.conf 妯℃澘锛堝甫鍙橀噺鍗犱綅锛夈€?
+    /// <summary>
+    /// 返回默认 nginx.conf 模板。
+    /// </summary>
     private static string DefaultNginxTemplate()
     {
         return @"
@@ -613,3 +674,5 @@ http {
 ".Trim();
     }
 }
+
+

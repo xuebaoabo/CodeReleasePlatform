@@ -1,4 +1,4 @@
-@page "/Admin/Installers"
+﻿@page "/Admin/Installers"
 @model CodeReleasePlatform.Web.Pages.Admin.Installers.IndexModel
 @{
     Layout = "_AdminLayout";
@@ -10,17 +10,40 @@
     <a class="btn btn-primary btn-sm" href="/Admin/Installers/Create?appId=@(Model.AppId ?? 0)">生成安装器</a>
 </div>
 
-<form class="row g-2 align-items-end mt-2" method="get">
-    <div class="col-md-4">
-        <label class="form-label">应用</label>
-        <select class="form-select" asp-for="AppId" asp-items="Model.AppOptions">
-            <option value="">全部应用</option>
-        </select>
+<div class="card mb-3 mt-2">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">应用</label>
+                <select class="form-select" asp-for="AppId" asp-items="Model.AppOptions">
+                    <option value="">全部应用</option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">关键字</label>
+                <input class="form-control" name="Q" value="@Model.Q" placeholder="搜索应用/版本/启动器" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">每页</label>
+                <select class="form-select" name="PageSize">
+                    <option value="20" selected="@(Model.PageSize == 20)">20</option>
+                    <option value="50" selected="@(Model.PageSize == 50)">50</option>
+                    <option value="100" selected="@(Model.PageSize == 100)">100</option>
+                    <option value="200" selected="@(Model.PageSize == 200)">200</option>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <input type="hidden" name="PageNo" value="1" />
+                <button class="btn btn-primary" type="submit">筛选</button>
+                <a href="/Admin/Installers" class="btn btn-outline-secondary">重置</a>
+            </div>
+        </form>
     </div>
-    <div class="col-md-2">
-        <button class="btn btn-outline-secondary w-100" type="submit">筛选</button>
-    </div>
-</form>
+</div>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <div class="text-muted">共 @Model.TotalCount 条，当前第 @Model.PageNo / @Model.TotalPages 页</div>
+</div>
 
 <table class="table table-sm table-striped mt-3">
     <thead>
@@ -37,27 +60,62 @@
         </tr>
     </thead>
     <tbody>
-        @foreach (var r in Model.Items)
+        @if (Model.Items.Count == 0)
         {
-            <tr>
-                <td>@r.AppKey (@r.AppName)</td>
-                <td>@r.FrontVersion</td>
-                <td>@r.BackVersion</td>
-                <td>@r.StartVersion</td>
-                <td>@r.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
-                <td>@(r.PackageSize?.ToString() ?? "-")</td>
-                <td style="max-width:220px; word-break:break-all;">@r.PackageSha256</td>
-                <td style="max-width:260px; word-break:break-all;">@r.PackagePath</td>
-                <td>
-                    <div class="d-flex gap-2">
-                        <a class="btn btn-sm btn-outline-primary" asp-page="./Index" asp-page-handler="Download" asp-route-id="@r.Id">下载</a>
-                        <form method="post" asp-page-handler="Delete" asp-route-id="@r.Id"
-                              onsubmit="return confirm('确认删除该安装器包吗？');">
-                            <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
-                        </form>
-                    </div>
-                </td>
-            </tr>
+            <tr><td colspan="9" class="text-muted">暂无记录</td></tr>
+        }
+        else
+        {
+            @foreach (var r in Model.Items)
+            {
+                <tr>
+                    <td>@r.AppKey (@r.AppName)</td>
+                    <td>@r.FrontVersion</td>
+                    <td>@r.BackVersion</td>
+                    <td>@r.StartVersion</td>
+                    <td>@r.GeneratedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>@(r.PackageSize?.ToString() ?? "-")</td>
+                    <td style="max-width:220px; word-break:break-all;">@r.PackageSha256</td>
+                    <td style="max-width:260px; word-break:break-all;">@r.PackagePath</td>
+                    <td>
+                        <div class="d-flex gap-2">
+                            <a class="btn btn-sm btn-outline-primary" asp-page="./Index" asp-page-handler="Download" asp-route-id="@r.Id">下载</a>
+                            <form method="post" asp-page-handler="Delete" asp-route-id="@r.Id"
+                                  onsubmit="return confirm('确认删除该安装器包吗？');">
+                                <input type="hidden" name="AppId" value="@Model.AppId" />
+                                <input type="hidden" name="Q" value="@Model.Q" />
+                                <input type="hidden" name="PageNo" value="@Model.PageNo" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger">删除</button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
         }
     </tbody>
 </table>
+
+<nav class="mt-3">
+    <ul class="pagination mb-0">
+        <li class="page-item @(Model.PageNo <= 1 ? "disabled" : "")">
+            <a class="page-link"
+               href="/Admin/Installers?AppId=@Model.AppId&Q=@Model.Q&PageSize=@Model.PageSize&PageNo=@(Model.PageNo - 1)">上一页</a>
+        </li>
+        @{
+            var start = Math.Max(1, Model.PageNo - 2);
+            var end = Math.Min(Model.TotalPages, Model.PageNo + 2);
+        }
+        @for (var p = start; p <= end; p++)
+        {
+            <li class="page-item @(p == Model.PageNo ? "active" : "")">
+                <a class="page-link"
+                   href="/Admin/Installers?AppId=@Model.AppId&Q=@Model.Q&PageSize=@Model.PageSize&PageNo=@p">@p</a>
+            </li>
+        }
+        <li class="page-item @(Model.PageNo >= Model.TotalPages ? "disabled" : "")">
+            <a class="page-link"
+               href="/Admin/Installers?AppId=@Model.AppId&Q=@Model.Q&PageSize=@Model.PageSize&PageNo=@(Model.PageNo + 1)">下一页</a>
+        </li>
+    </ul>
+</nav>

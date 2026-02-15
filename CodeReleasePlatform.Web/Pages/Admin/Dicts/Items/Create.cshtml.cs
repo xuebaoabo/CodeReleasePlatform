@@ -1,8 +1,9 @@
-using System;
+﻿using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
     public class CreateModel : PageModel
     {
         private readonly ReleaseDbContext _db; // TODO
-        public CreateModel(ReleaseDbContext db) => _db = db;
+        private readonly AuditLogService _auditLog;
+        public CreateModel(ReleaseDbContext db, AuditLogService auditLog)
+        {
+            _db = db;
+            _auditLog = auditLog;
+        }
 
         [BindProperty(SupportsGet = true)]
         public long typeId { get; set; }
@@ -84,6 +90,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
 
             _db.Set<SysDictItem>().Add(item);
             await _db.SaveChangesAsync();
+            await _auditLog.WriteAsync(
+                action: "dict_item_create",
+                targetType: "dict_item",
+                targetId: item.Id,
+                httpContext: HttpContext,
+                detail: new { item.TypeId, item.Code, item.Name, item.IsEnabled });
 
             return RedirectToPage("./Index", new { typeId = Input.TypeId, flash = "新增成功" });
         }

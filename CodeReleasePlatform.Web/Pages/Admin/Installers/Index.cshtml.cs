@@ -1,7 +1,8 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
@@ -9,22 +10,46 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Installers;
 
+/// <summary>
+/// 安装器包列表页面模型，负责筛选、分页、下载与软删除。
+/// </summary>
 public class IndexModel : PageModel
 {
     private readonly ReleaseDbContext _db;
+    private readonly AuditLogService _auditLog;
 
-    public IndexModel(ReleaseDbContext db)
+    /// <summary>
+    /// 初始化安装器包列表页面模型依赖。
+    /// </summary>
+    public IndexModel(ReleaseDbContext db, AuditLogService auditLog)
     {
         _db = db;
+        _auditLog = auditLog;
     }
 
     [BindProperty(SupportsGet = true)]
     public long? AppId { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string? Q { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public int PageNo { get; set; } = 1;
+
+    [BindProperty(SupportsGet = true)]
+    public int PageSize { get; set; } = 50;
+
+    public int TotalCount { get; set; }
+
+    public int TotalPages { get; set; }
+
     public SelectList AppOptions { get; set; } = default!;
 
     public List<ItemView> Items { get; set; } = new();
 
+    /// <summary>
+    /// 安装器包列表行视图模型。
+    /// </summary>
     public class ItemView
     {
         public long Id { get; set; }
@@ -39,8 +64,22 @@ public class IndexModel : PageModel
         public System.DateTime GeneratedAt { get; set; }
     }
 
+    /// <summary>
+    /// 加载安装器包列表数据。
+    /// </summary>
     public async Task OnGetAsync()
     {
+        if (PageNo <= 0)
+        {
+            PageNo = 1;
+        }
+
+        var allowedPageSizes = new[] { 20, 50, 100, 200 };
+        if (!allowedPageSizes.Contains(PageSize))
+        {
+            PageSize = 50;
+        }
+
         var apps = await _db.RelApps
             .AsNoTracking()
             .OrderBy(x => x.AppKey)
@@ -62,6 +101,24 @@ public class IndexModel : PageModel
             query = query.Where(x => x.p.AppId == AppId.Value);
         }
 
+        if (!string.IsNullOrWhiteSpace(Q))
+        {
+            var q = Q.Trim();
+            query = query.Where(x =>
+                x.a.AppKey.Contains(q) ||
+                x.a.Name.Contains(q) ||
+                x.f.Version.Contains(q) ||
+                x.b.Version.Contains(q) ||
+                x.s.Name.Contains(q));
+        }
+
+        TotalCount = await query.CountAsync();
+        TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
+        if (PageNo > TotalPages)
+        {
+            PageNo = TotalPages;
+        }
+
         Items = await query
             .OrderByDescending(x => x.p.Id)
             .Select(x => new ItemView
@@ -77,9 +134,14 @@ public class IndexModel : PageModel
                 PackageSize = x.p.PackageSize,
                 GeneratedAt = x.p.GeneratedAt
             })
+            .Skip((PageNo - 1) * PageSize)
+            .Take(PageSize)
             .ToListAsync();
     }
 
+    /// <summary>
+    /// 下载指定安装器包文件。
+    /// </summary>
     public async Task<IActionResult> OnGetDownloadAsync(long id)
     {
         var pkg = await _db.RelInstallerPackages
@@ -98,19 +160,34 @@ public class IndexModel : PageModel
         }
 
         var downloadName = $"{pkg.App.AppKey}_installer_{pkg.Id}.exe";
+        await _auditLog.WriteAsync(
+            action: "installer_download",
+            targetType: "installer",
+            targetId: pkg.Id,
+            httpContext: HttpContext,
+            detail: new { pkg.AppId, pkg.PackagePath });
         return PhysicalFile(pkg.PackagePath, "application/octet-stream", downloadName);
     }
 
+    /// <summary>
+    /// 软删除指定安装器包记录。
+    /// </summary>
     public async Task<IActionResult> OnPostDeleteAsync(long id)
     {
         var pkg = await _db.RelInstallerPackages.FirstOrDefaultAsync(x => x.Id == id);
         if (pkg == null)
         {
-            return RedirectToPage();
+            return RedirectToPage(new { AppId, Q, PageNo, PageSize });
         }
 
         pkg.IsDeleted = true;
         await _db.SaveChangesAsync();
-        return RedirectToPage();
+        await _auditLog.WriteAsync(
+            action: "installer_delete",
+            targetType: "installer",
+            targetId: pkg.Id,
+            httpContext: HttpContext,
+            detail: new { pkg.AppId, pkg.PackagePath });
+        return RedirectToPage(new { AppId, Q, PageNo, PageSize });
     }
 }

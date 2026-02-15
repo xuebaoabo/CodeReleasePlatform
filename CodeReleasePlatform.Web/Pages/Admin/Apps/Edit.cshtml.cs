@@ -1,5 +1,6 @@
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -9,7 +10,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Apps;
 public class EditModel : PageModel
 {
     private readonly ReleaseDbContext _db;
-    public EditModel(ReleaseDbContext db) => _db = db;
+    private readonly AuditLogService _auditLog;
+    public EditModel(ReleaseDbContext db, AuditLogService auditLog)
+    {
+        _db = db;
+        _auditLog = auditLog;
+    }
 
     [BindProperty(SupportsGet = true)]
     public long Id { get; set; }
@@ -55,6 +61,12 @@ public class EditModel : PageModel
         dbEntity.UpdatedAt = DateTime.Now;
 
         await _db.SaveChangesAsync();
+        await _auditLog.WriteAsync(
+            action: "app_edit",
+            targetType: "app",
+            targetId: dbEntity.Id,
+            httpContext: HttpContext,
+            detail: new { dbEntity.AppKey, dbEntity.Name, dbEntity.IsEnabled });
         return Redirect("/Admin/Apps");
     }
 }

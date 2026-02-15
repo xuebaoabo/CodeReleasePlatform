@@ -1,25 +1,56 @@
-using CodeReleasePlatform.Web.Data;
+﻿using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Releases;
 
-// 版本列表页数据加载。
+/// <summary>
+/// 版本列表页面模型，负责查询、软删与下载版本包。
+/// </summary>
 public class IndexModel : PageModel
 {
     private readonly ReleaseDbContext _db;
-    public IndexModel(ReleaseDbContext db) => _db = db;
+    private readonly AuditLogService _auditLog;
+
+    /// <summary>
+    /// 初始化发布列表页面模型依赖。
+    /// </summary>
+    public IndexModel(ReleaseDbContext db, AuditLogService auditLog)
+    {
+        _db = db;
+        _auditLog = auditLog;
+    }
 
     [BindProperty(SupportsGet = true)]
     public long? AppId { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public string? Q { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public int? PackageType { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public int PageNo { get; set; } = 1;
+
+    [BindProperty(SupportsGet = true)]
+    public int PageSize { get; set; } = 50;
+
+    public int TotalCount { get; set; }
+
+    public int TotalPages { get; set; }
 
     public string? AppKey { get; set; }
     public string? AppName { get; set; }
 
     public List<Row> Items { get; set; } = new();
 
-    // 列表行视图模型。
+    /// <summary>
+    /// 版本列表行视图模型。
+    /// </summary>
     public class Row
     {
         public long Id { get; set; }
@@ -32,9 +63,22 @@ public class IndexModel : PageModel
         public int PackageType { get; set; }
     }
 
-    // 按应用筛选并加载最近版本。
+    /// <summary>
+    /// 加载版本列表数据。
+    /// </summary>
     public async Task OnGetAsync()
     {
+        if (PageNo <= 0)
+        {
+            PageNo = 1;
+        }
+
+        var allowedPageSizes = new[] { 20, 50, 100, 200 };
+        if (!allowedPageSizes.Contains(PageSize))
+        {
+            PageSize = 50;
+        }
+
         if (AppId.HasValue)
         {
             var app = await _db.RelApps.AsNoTracking()
@@ -54,6 +98,24 @@ public class IndexModel : PageModel
             query = query.Where(x => x.r.AppId == AppId.Value);
         }
 
+        if (!string.IsNullOrWhiteSpace(Q))
+        {
+            var q = Q.Trim();
+            query = query.Where(x => x.r.Version.Contains(q) || x.a.AppKey.Contains(q));
+        }
+
+        if (PackageType.HasValue)
+        {
+            query = query.Where(x => x.r.PackageType == PackageType.Value);
+        }
+
+        TotalCount = await query.CountAsync();
+        TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
+        if (PageNo > TotalPages)
+        {
+            PageNo = TotalPages;
+        }
+
         Items = await query
             .OrderByDescending(x => x.r.Id)
             .Select(x => new Row
@@ -67,21 +129,75 @@ public class IndexModel : PageModel
                 PackagePath = x.r.PackagePath,
                 PackageType = x.r.PackageType
             })
-            .Take(200)
+            .Skip((PageNo - 1) * PageSize)
+            .Take(PageSize)
             .ToListAsync();
     }
 
+    /// <summary>
+    /// 软删除指定版本包记录。
+    /// </summary>
     public async Task<IActionResult> OnPostDeleteAsync(long id)
     {
         var release = await _db.RelReleases.FirstOrDefaultAsync(x => x.Id == id);
         if (release == null)
         {
-            return RedirectToPage(new { appId = AppId });
+            return RedirectToPage(new { appId = AppId, Q, PackageType, PageNo, PageSize });
         }
 
         release.IsDeleted = true;
         await _db.SaveChangesAsync();
 
-        return RedirectToPage(new { appId = AppId });
+        await _auditLog.WriteAsync(
+            action: "release_delete",
+            targetType: "release",
+            targetId: release.Id,
+            httpContext: HttpContext,
+            detail: new { release.AppId, release.Version, release.PackageType });
+
+        return RedirectToPage(new { appId = AppId, Q, PackageType, PageNo, PageSize });
+    }
+
+    /// <summary>
+    /// 下载指定版本包文件。
+    /// </summary>
+    public async Task<IActionResult> OnGetDownloadAsync(long id)
+    {
+        if (id <= 0)
+        {
+            return NotFound();
+        }
+
+        var release = await _db.RelReleases
+            .AsNoTracking()
+            .Include(x => x.App)
+            .FirstOrDefaultAsync(x => x.Id == id && !x.IsDeleted);
+        if (release == null)
+        {
+            return NotFound();
+        }
+
+        if (string.IsNullOrWhiteSpace(release.PackagePath) || !System.IO.File.Exists(release.PackagePath))
+        {
+            return NotFound("包文件不存在。");
+        }
+
+        var ext = Path.GetExtension(release.PackagePath);
+        if (string.IsNullOrWhiteSpace(ext))
+        {
+            ext = ".zip";
+        }
+
+        var packageType = ((ReleasePackageType)release.PackageType).ToString().ToLowerInvariant();
+        var downloadName = $"{release.App.AppKey}_{release.Version}_{packageType}{ext}";
+
+        await _auditLog.WriteAsync(
+            action: "release_download",
+            targetType: "release",
+            targetId: release.Id,
+            httpContext: HttpContext,
+            detail: new { release.AppId, release.Version, release.PackageType, release.PackagePath });
+
+        return PhysicalFile(release.PackagePath, "application/octet-stream", downloadName);
     }
 }

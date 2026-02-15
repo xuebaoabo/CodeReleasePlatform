@@ -8,22 +8,41 @@ using System.Threading.Tasks;
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
 using CodeReleasePlatform.Web.Services;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Installers;
 
+/// <summary>
+/// 安装器生成页面模型，负责收集参数、校验资源并调用打包服务。
+/// </summary>
 public class CreateModel : PageModel
 {
     private readonly ReleaseDbContext _db;
     private readonly InstallerPackageService _installerService;
+    private readonly AuditLogService _auditLog;
+    private readonly InstallerBuildOptions _installerOptions;
+    private readonly IWebHostEnvironment _env;
 
-    public CreateModel(ReleaseDbContext db, InstallerPackageService installerService)
+    /// <summary>
+    /// 初始化安装器生成页面模型依赖。
+    /// </summary>
+    public CreateModel(
+        ReleaseDbContext db,
+        InstallerPackageService installerService,
+        AuditLogService auditLog,
+        IOptions<InstallerBuildOptions> installerOptions,
+        IWebHostEnvironment env)
     {
         _db = db;
         _installerService = installerService;
+        _auditLog = auditLog;
+        _installerOptions = installerOptions.Value;
+        _env = env;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -35,7 +54,12 @@ public class CreateModel : PageModel
     public SelectList StarterPackageOptions { get; set; } = default!;
     public SelectList SqlPackageOptions { get; set; } = default!;
     public string? ResultMessage { get; set; }
+    public string? ManifestTemplatePathResolved { get; set; }
+    public bool ManifestTemplateExists { get; set; }
 
+    /// <summary>
+    /// 安装器生成表单输入模型。
+    /// </summary>
     public class InputModel
     {
         [Range(1, long.MaxValue)]
@@ -87,8 +111,12 @@ public class CreateModel : PageModel
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
+    /// <summary>
+    /// 渲染生成页面并初始化默认参数。
+    /// </summary>
     public async Task OnGetAsync()
     {
+        ResolveManifestTemplateStatus();
         await LoadOptionsAsync();
         if (string.IsNullOrWhiteSpace(Input.StartConfigJson))
         {
@@ -108,8 +136,12 @@ public class CreateModel : PageModel
         }
     }
 
+    /// <summary>
+    /// 处理生成提交并写入安装器包记录。
+    /// </summary>
     public async Task<IActionResult> OnPostAsync()
     {
+        ResolveManifestTemplateStatus();
         await LoadOptionsAsync();
 
         if (!ModelState.IsValid)
@@ -269,6 +301,19 @@ public class CreateModel : PageModel
 
             _db.RelInstallerPackages.Add(rel);
             await _db.SaveChangesAsync();
+            await _auditLog.WriteAsync(
+                action: "installer_create",
+                targetType: "installer",
+                targetId: rel.Id,
+                httpContext: HttpContext,
+                detail: new
+                {
+                    rel.AppId,
+                    rel.FrontReleaseId,
+                    rel.BackReleaseId,
+                    rel.StartPackageId,
+                    rel.PackagePath
+                });
 
             ResultMessage = $"生成成功：{app.AppKey} 安装器包已输出。";
         }
@@ -280,6 +325,9 @@ public class CreateModel : PageModel
         return Page();
     }
 
+    /// <summary>
+    /// 加载页面所有下拉数据。
+    /// </summary>
     private async Task LoadOptionsAsync()
     {
         var apps = await _db.RelApps
@@ -324,6 +372,44 @@ public class CreateModel : PageModel
         }
     }
 
+    /// <summary>
+    /// 解析并检查 manifest 模板路径状态，供页面展示使用。
+    /// </summary>
+    private void ResolveManifestTemplateStatus()
+    {
+        var configured = _installerOptions.ManifestTemplatePath?.Trim();
+        var defaultPath = Path.Combine(_env.ContentRootPath, "Resources", "install.manifest.template.json");
+
+        if (string.IsNullOrWhiteSpace(configured))
+        {
+            ManifestTemplatePathResolved = defaultPath;
+            ManifestTemplateExists = System.IO.File.Exists(defaultPath);
+            return;
+        }
+
+        if (Path.IsPathRooted(configured))
+        {
+            ManifestTemplatePathResolved = configured;
+            ManifestTemplateExists = System.IO.File.Exists(configured);
+            return;
+        }
+
+        var fromContentRoot = Path.GetFullPath(Path.Combine(_env.ContentRootPath, configured));
+        if (System.IO.File.Exists(fromContentRoot))
+        {
+            ManifestTemplatePathResolved = fromContentRoot;
+            ManifestTemplateExists = true;
+            return;
+        }
+
+        var fromCurrent = Path.GetFullPath(configured);
+        ManifestTemplatePathResolved = fromCurrent;
+        ManifestTemplateExists = System.IO.File.Exists(fromCurrent);
+    }
+
+    /// <summary>
+    /// 加载指定应用下的版本下拉选项。
+    /// </summary>
     private async Task<SelectList> LoadReleaseOptionsAsync(long appId, ReleasePackageType type, long selectedId)
     {
         var releases = await _db.RelReleases
@@ -335,6 +421,9 @@ public class CreateModel : PageModel
         return new SelectList(releases, "Id", "Display", selectedId);
     }
 
+    /// <summary>
+    /// 校验并获取指定类型的版本记录。
+    /// </summary>
     private async Task<RelRelease?> ResolveReleaseAsync(long releaseId, long appId, ReleasePackageType type)
     {
         if (releaseId <= 0)
@@ -361,6 +450,9 @@ public class CreateModel : PageModel
         return release;
     }
 
+    /// <summary>
+    /// 加载启动器包下拉选项。
+    /// </summary>
     private async Task<SelectList> LoadStarterPackageOptionsAsync(long selectedId)
     {
         var packages = await _db.RelStarterPackages
@@ -372,6 +464,9 @@ public class CreateModel : PageModel
         return new SelectList(packages, "Id", "Display", selectedId);
     }
 
+    /// <summary>
+    /// 校验并获取启动器包记录。
+    /// </summary>
     private async Task<RelStarterPackage?> ResolveStarterPackageAsync(long packageId)
     {
         if (packageId <= 0)
@@ -392,6 +487,9 @@ public class CreateModel : PageModel
         return pkg;
     }
 
+    /// <summary>
+    /// 加载 SQL 安装包下拉选项。
+    /// </summary>
     private async Task<SelectList> LoadSqlPackageOptionsAsync(long? selectedId)
     {
         var packages = await _db.RelSqlPackages
@@ -403,6 +501,9 @@ public class CreateModel : PageModel
         return new SelectList(packages, "Id", "Display", selectedId);
     }
 
+    /// <summary>
+    /// 校验并获取 SQL 安装包记录。
+    /// </summary>
     private async Task<RelSqlPackage?> ResolveSqlPackageAsync(long? packageId)
     {
         if (!packageId.HasValue || packageId.Value <= 0)
@@ -423,6 +524,9 @@ public class CreateModel : PageModel
         return pkg;
     }
 
+    /// <summary>
+    /// 校验字符串是否为合法 JSON。
+    /// </summary>
     private static bool IsValidJson(string json)
     {
         try
@@ -437,6 +541,9 @@ public class CreateModel : PageModel
         return false;
     }
 
+    /// <summary>
+    /// 返回默认 start.config.json 模板内容。
+    /// </summary>
     private static string DefaultStartConfigJson()
     {
         return """
@@ -460,6 +567,9 @@ public class CreateModel : PageModel
 """.Trim();
     }
 
+    /// <summary>
+    /// 根据选择的版本生成 start.config.json。
+    /// </summary>
     private static string BuildStartConfigJson(RelRelease front, RelRelease back, RelApp app)
     {
         var url = TryGetWebViewUrl(front.ManifestJson) ?? "http://127.0.0.1:8082#/";
@@ -488,6 +598,9 @@ public class CreateModel : PageModel
         return JsonSerializer.Serialize(payload, new JsonSerializerOptions { WriteIndented = true });
     }
 
+    /// <summary>
+    /// 从 manifest 中尝试读取 webViewUrl。
+    /// </summary>
     private static string? TryGetWebViewUrl(string? manifestJson)
     {
         if (string.IsNullOrWhiteSpace(manifestJson))

@@ -16,6 +16,19 @@
 }
 <div class="text-danger mt-3" asp-validation-summary="All"></div>
 
+@if (Model.ManifestTemplateExists)
+{
+    <div class="alert alert-success mt-3">
+        清单模板可用：<code>@Model.ManifestTemplatePathResolved</code>
+    </div>
+}
+else
+{
+    <div class="alert alert-danger mt-3">
+        清单模板不存在：<code>@Model.ManifestTemplatePathResolved</code>
+    </div>
+}
+
 <form method="get" class="card mt-3">
     <div class="card-body">
         <div class="row g-3">

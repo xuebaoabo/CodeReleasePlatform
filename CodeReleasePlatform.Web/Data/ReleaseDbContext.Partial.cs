@@ -1,17 +1,59 @@
-using CodeReleasePlatform.Web.Models;
+﻿using CodeReleasePlatform.Web.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace CodeReleasePlatform.Web.Data;
 
+/// <summary>
+/// DbContext 扩展映射，承载 DB First 生成代码之外的自定义实体配置。
+/// </summary>
 public partial class ReleaseDbContext
 {
+    public virtual DbSet<RelAdminUser> RelAdminUsers { get; set; } = default!;
     public virtual DbSet<RelInstallerPackage> RelInstallerPackages { get; set; } = default!;
     public virtual DbSet<RelSqlPackage> RelSqlPackages { get; set; } = default!;
     public virtual DbSet<RelStarterPackage> RelStarterPackages { get; set; } = default!;
 
-    // DB First 生成文件不改，这里补充扩展映射。
+    // DB First 鐢熸垚鏂囦欢涓嶆敼锛岃繖閲岃ˉ鍏呮墿灞曟槧灏勩€?
+    /// <summary>
+    /// 自定义实体与字段映射配置入口。
+    /// </summary>
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<RelAdminUser>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PK__rel_admin_user__3213E83F");
+
+            entity.ToTable("rel_admin_user");
+
+            entity.HasIndex(e => e.Username, "ux_rel_admin_user_username").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Username)
+                .HasMaxLength(64)
+                .HasColumnName("username");
+            entity.Property(e => e.PasswordHash)
+                .HasMaxLength(256)
+                .HasColumnName("password_hash");
+            entity.Property(e => e.DisplayName)
+                .HasMaxLength(128)
+                .HasColumnName("display_name");
+            entity.Property(e => e.IsEnabled)
+                .HasDefaultValue(true)
+                .HasColumnName("is_enabled");
+            entity.Property(e => e.IsDeleted)
+                .HasDefaultValue(false)
+                .HasColumnName("is_deleted");
+            entity.Property(e => e.LastLoginAt).HasColumnName("last_login_at");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(sysdatetime())")
+                .HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(e => e.Rv)
+                .IsRowVersion()
+                .IsConcurrencyToken()
+                .HasColumnName("rv");
+        });
+
         modelBuilder.Entity<RelEnvironment>(entity =>
         {
             entity.Property(e => e.DeployRoot)
@@ -28,6 +70,8 @@ public partial class ReleaseDbContext
 
         modelBuilder.Entity<RelRelease>(entity =>
         {
+            entity.HasIndex(e => new { e.AppId, e.Version, e.PackageType }, "ux_rel_release_app_version_type").IsUnique();
+
             entity.Property(e => e.PackageType)
                 .HasColumnName("package_type");
         });
@@ -191,3 +235,5 @@ public partial class ReleaseDbContext
         });
     }
 }
+
+

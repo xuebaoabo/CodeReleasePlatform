@@ -5,26 +5,38 @@ using System.Security.Cryptography;
 using System.Threading.Tasks;
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.SqlPackages;
 
+/// <summary>
+/// SQL 安装包上传页面模型，负责文件校验、落盘与入库。
+/// </summary>
 public class CreateModel : PageModel
 {
     private static readonly string[] AllowedExtensions = new[] { ".exe", ".iso", ".zip" };
     private readonly ReleaseDbContext _db;
     private readonly StorageOptions _storage;
+    private readonly AuditLogService _auditLog;
 
-    public CreateModel(ReleaseDbContext db, IOptions<StorageOptions> storage)
+    /// <summary>
+    /// 初始化 SQL 包创建页面模型依赖。
+    /// </summary>
+    public CreateModel(ReleaseDbContext db, IOptions<StorageOptions> storage, AuditLogService auditLog)
     {
         _db = db;
         _storage = storage.Value;
+        _auditLog = auditLog;
     }
 
     public string? ResultMessage { get; set; }
 
+    /// <summary>
+    /// SQL 安装包上传表单输入模型。
+    /// </summary>
     public class InputModel
     {
         [Required, StringLength(128)]
@@ -45,10 +57,16 @@ public class CreateModel : PageModel
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
+    /// <summary>
+    /// 渲染上传页面。
+    /// </summary>
     public void OnGet()
     {
     }
 
+    /// <summary>
+    /// 处理 SQL 安装包上传并写审计日志。
+    /// </summary>
     public async Task<IActionResult> OnPostAsync()
     {
         if (!ModelState.IsValid)
@@ -88,6 +106,7 @@ public class CreateModel : PageModel
             sha256 = Convert.ToHexString(hash).ToLowerInvariant();
         }
 
+        var op = User.Identity?.Name ?? "system";
         var rel = new RelSqlPackage
         {
             Name = Input.Name.Trim(),
@@ -98,17 +117,27 @@ public class CreateModel : PageModel
             PackageSize = size,
             IsEnabled = Input.IsEnabled,
             IsDeleted = false,
-            UploadedBy = "admin",
+            UploadedBy = op,
             UploadedAt = DateTime.Now
         };
 
         _db.RelSqlPackages.Add(rel);
         await _db.SaveChangesAsync();
 
+        await _auditLog.WriteAsync(
+            action: "sql_package_upload",
+            targetType: "sql_package",
+            targetId: rel.Id,
+            httpContext: HttpContext,
+            detail: new { rel.Name, rel.Version, rel.Edition, rel.PackageSize });
+
         ResultMessage = $"上传成功：{rel.Name}";
         return RedirectToPage("/Admin/SqlPackages/Index");
     }
 
+    /// <summary>
+    /// 解析 SQL 包存储根目录。
+    /// </summary>
     private string? ResolveSqlRoot()
     {
         if (!string.IsNullOrWhiteSpace(_storage.SqlRoot))

@@ -9,15 +9,23 @@ using System.IO;
 namespace CodeReleasePlatform.Web.Pages.Admin.Deployments;
 
 // 部署管理首页：展示已部署环境卡片。
+/// <summary>
+/// 部署管理首页模型，负责环境列表展示与运行控制。
+/// </summary>
 public class IndexModel : PageModel
 {
     private readonly ReleaseDbContext _db;
     private readonly DeploymentService _deploymentService;
+    private readonly AuditLogService _auditLog;
 
-    public IndexModel(ReleaseDbContext db, DeploymentService deploymentService)
+    /// <summary>
+    /// 初始化部署管理首页模型依赖。
+    /// </summary>
+    public IndexModel(ReleaseDbContext db, DeploymentService deploymentService, AuditLogService auditLog)
     {
         _db = db;
         _deploymentService = deploymentService;
+        _auditLog = auditLog;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -28,7 +36,9 @@ public class IndexModel : PageModel
     public List<AppCard> Apps { get; set; } = new();
     public List<EnvironmentCard> Environments { get; set; } = new();
 
-    // 环境卡片视图模型。
+    /// <summary>
+    /// 环境卡片视图模型。
+    /// </summary>
     public class EnvironmentCard
     {
         public long EnvId { get; set; }
@@ -44,6 +54,9 @@ public class IndexModel : PageModel
         public string StatusBadge { get; set; } = "";
     }
 
+    /// <summary>
+    /// 应用卡片视图模型。
+    /// </summary>
     public class AppCard
     {
         public long AppId { get; set; }
@@ -72,6 +85,9 @@ public class IndexModel : PageModel
     public long DeleteEnvId { get; set; }
 
     // 加载已部署环境列表。
+    /// <summary>
+    /// 加载部署管理首页数据。
+    /// </summary>
     public async Task OnGetAsync()
     {
         if (!AppId.HasValue || AppId.Value <= 0)
@@ -142,6 +158,9 @@ public class IndexModel : PageModel
     }
 
     // 手动停止运行中部署。
+    /// <summary>
+    /// 停止指定部署。
+    /// </summary>
     public async Task<IActionResult> OnPostStopAsync()
     {
         if (StopDeploymentId <= 0)
@@ -150,9 +169,17 @@ public class IndexModel : PageModel
         }
 
         await _deploymentService.StopDeploymentAsync(StopDeploymentId);
+        await _auditLog.WriteAsync(
+            action: "deployment_stop",
+            targetType: "deployment",
+            targetId: StopDeploymentId,
+            httpContext: HttpContext);
         return RedirectToIndex();
     }
 
+    /// <summary>
+    /// 批量停用应用下的所有环境。
+    /// </summary>
     public async Task<IActionResult> OnPostDeleteAppEnvsAsync()
     {
         if (RunAppId <= 0)
@@ -175,9 +202,18 @@ public class IndexModel : PageModel
         }
 
         await _db.SaveChangesAsync();
+        await _auditLog.WriteAsync(
+            action: "environment_batch_disable",
+            targetType: "app",
+            targetId: RunAppId,
+            httpContext: HttpContext,
+            detail: new { envCount = envs.Count });
         return RedirectToIndex();
     }
 
+    /// <summary>
+    /// 按当前筛选条件返回列表页。
+    /// </summary>
     private IActionResult RedirectToIndex()
     {
         return AppId.HasValue && AppId.Value > 0
@@ -185,6 +221,9 @@ public class IndexModel : PageModel
             : RedirectToPage();
     }
 
+    /// <summary>
+    /// 按部署记录启动前端或后端进程。
+    /// </summary>
     private async Task StartDeploymentAsync(RelDeployment deployment)
     {
         var deployPath = deployment.DeployPath;
@@ -216,6 +255,9 @@ public class IndexModel : PageModel
         await _deploymentService.StartExistingAsync(deployment.Release, deployment.Env, deployment, deployPath, startCommand);
     }
 
+    /// <summary>
+    /// 加载应用维度的部署概览卡片。
+    /// </summary>
     private async Task LoadAppCardsAsync()
     {
         var apps = await _db.RelApps
@@ -289,6 +331,9 @@ public class IndexModel : PageModel
     }
 
     // 手动启动最新部署版本。
+    /// <summary>
+    /// 手动启动指定部署。
+    /// </summary>
     public async Task<IActionResult> OnPostRunAsync()
     {
         if (RunDeploymentId <= 0)
@@ -307,11 +352,19 @@ public class IndexModel : PageModel
         }
 
         await StartDeploymentAsync(deployment);
+        await _auditLog.WriteAsync(
+            action: "deployment_run",
+            targetType: "deployment",
+            targetId: deployment.Id,
+            httpContext: HttpContext);
         return RedirectToIndex();
     }
 
 
     // 鎵嬪姩鍚姩鏌愬簲鐢ㄧ殑鍓嶇+鍚庣鏈€鏂伴儴缃层€?
+    /// <summary>
+    /// 手动启动指定应用的最新前后端部署。
+    /// </summary>
     public async Task<IActionResult> OnPostRunAppAsync()
     {
         if (RunAppId <= 0)
@@ -345,10 +398,20 @@ public class IndexModel : PageModel
             await StartDeploymentAsync(deployment);
         }
 
+        await _auditLog.WriteAsync(
+            action: "deployment_run_app",
+            targetType: "app",
+            targetId: RunAppId,
+            httpContext: HttpContext,
+            detail: new { deploymentCount = deployments.Count });
+
         return RedirectToIndex();
     }
 
 
+    /// <summary>
+    /// 停用指定环境。
+    /// </summary>
     public async Task<IActionResult> OnPostDeleteEnvAsync()
     {
         if (DeleteEnvId <= 0)
@@ -365,11 +428,21 @@ public class IndexModel : PageModel
         env.IsEnabled = false;
         await _db.SaveChangesAsync();
 
+        await _auditLog.WriteAsync(
+            action: "environment_disable",
+            targetType: "environment",
+            targetId: env.Id,
+            httpContext: HttpContext,
+            detail: new { env.EnvKey, env.Name });
+
         return RedirectToIndex();
     }
 
 
     // 生成状态徽章 HTML。
+    /// <summary>
+    /// 根据部署状态生成徽章 HTML。
+    /// </summary>
     private static string BuildStatusBadge(int status)
     {
         var state = (DeploymentStatus)status;
@@ -385,6 +458,9 @@ public class IndexModel : PageModel
     }
 
     // 生成环境作用域徽章。
+    /// <summary>
+    /// 根据环境作用域生成徽章 HTML。
+    /// </summary>
     private static string BuildScopeBadge(int scope)
     {
         return scope == (int)EnvironmentScope.Frontend
@@ -392,3 +468,5 @@ public class IndexModel : PageModel
             : "<span class=\"badge bg-dark\">后端</span>";
     }
 }
+
+

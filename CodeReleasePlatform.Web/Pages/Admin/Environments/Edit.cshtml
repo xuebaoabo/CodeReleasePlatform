@@ -1,0 +1,79 @@
+﻿@page "/Admin/Environments/Edit"
+@model CodeReleasePlatform.Web.Pages.Admin.Environments.EditModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "编辑环境";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">编辑环境</h4>
+    <a class="btn btn-outline-secondary btn-sm" href="/Admin/Environments">返回</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="post" class="row g-3">
+            <input type="hidden" asp-for="Input.Id" />
+            <input type="hidden" asp-for="Input.Rv" />
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="col-md-6">
+                <label class="form-label" asp-for="Input.AppId">应用</label>
+                <select class="form-select" asp-for="Input.AppId" asp-items="Model.AppOptions"></select>
+                <span class="text-danger" asp-validation-for="Input.AppId"></span>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label" asp-for="Input.EnvScope">作用域</label>
+                <select class="form-select" asp-for="Input.EnvScope" asp-items="Model.ScopeOptions"></select>
+                <span class="text-danger" asp-validation-for="Input.EnvScope"></span>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label" asp-for="Input.EnvKey">环境键</label>
+                <input class="form-control" asp-for="Input.EnvKey" />
+                <span class="text-danger" asp-validation-for="Input.EnvKey"></span>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label" asp-for="Input.Name">环境名</label>
+                <input class="form-control" asp-for="Input.Name" />
+                <span class="text-danger" asp-validation-for="Input.Name"></span>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label" asp-for="Input.BaseUrl">基础 URL</label>
+                <input class="form-control" asp-for="Input.BaseUrl" />
+                <span class="text-danger" asp-validation-for="Input.BaseUrl"></span>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label" asp-for="Input.DeployRoot">部署根目录</label>
+                <input class="form-control" asp-for="Input.DeployRoot" />
+                <span class="text-danger" asp-validation-for="Input.DeployRoot"></span>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label" asp-for="Input.StartCommand">默认启动命令</label>
+                <input class="form-control" asp-for="Input.StartCommand" />
+                <span class="text-danger" asp-validation-for="Input.StartCommand"></span>
+            </div>
+
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input" asp-for="Input.IsEnabled" />
+                    <label class="form-check-label" asp-for="Input.IsEnabled">启用</label>
+                </div>
+            </div>
+
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">保存</button>
+                <a class="btn btn-outline-secondary" href="/Admin/Environments">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
