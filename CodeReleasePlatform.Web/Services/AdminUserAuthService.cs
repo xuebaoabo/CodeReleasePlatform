@@ -35,7 +35,13 @@ public class AdminUserAuthService
             return null;
         }
 
-        return PasswordHashing.VerifyPassword(password, user.PasswordHash) ? user : null;
+        if (!PasswordHashing.VerifyPassword(password, user.PasswordHash))
+        {
+            return null;
+        }
+
+        user.RoleCode = NormalizeRole(user.RoleCode);
+        return user;
     }
 
     /// <summary>
@@ -48,5 +54,25 @@ public class AdminUserAuthService
             .ExecuteUpdateAsync(updates => updates
                 .SetProperty(x => x.LastLoginAt, DateTime.Now)
                 .SetProperty(x => x.UpdatedAt, DateTime.Now));
+    }
+
+    /// <summary>
+    /// 归一化角色编码，异常值回退到 software。
+    /// </summary>
+    /// <param name="roleCode">原始角色编码。</param>
+    /// <returns>标准化后的角色编码。</returns>
+    public static string NormalizeRole(string? roleCode)
+    {
+        if (string.Equals(roleCode, AppRoles.Admin, StringComparison.OrdinalIgnoreCase))
+        {
+            return AppRoles.Admin;
+        }
+
+        if (string.Equals(roleCode, AppRoles.Field, StringComparison.OrdinalIgnoreCase))
+        {
+            return AppRoles.Field;
+        }
+
+        return AppRoles.Software;
     }
 }

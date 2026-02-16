@@ -1,4 +1,5 @@
-﻿@{
+﻿@using CodeReleasePlatform.Web.Security
+@{
     Layout = "_Layout";
     ViewData["BodyClass"] = "admin-shell";
     var path = (Context.Request.Path.Value ?? "").ToLowerInvariant();
@@ -7,12 +8,20 @@
     var isDicts = path.StartsWith("/admin/dicts");
     var isEnvironments = path.StartsWith("/admin/environments");
     var isDeployments = path.StartsWith("/admin/deployments");
+    var isReleases = path.StartsWith("/admin/releases");
     var isInstallers = path.StartsWith("/admin/installers");
     var isStarters = path.StartsWith("/admin/starters");
     var isSqlPackages = path.StartsWith("/admin/sqlpackages");
     var isInstallerRuntime = path.StartsWith("/admin/installerruntime");
     var isAuditLogs = path.StartsWith("/admin/auditlogs");
-    var isBusinessOpen = isApps || isDicts || isEnvironments || isDeployments || isInstallers || isStarters || isSqlPackages || isInstallerRuntime || isAuditLogs;
+    var isUsers = path.StartsWith("/admin/users");
+    var isBusinessOpen = isApps || isDicts || isEnvironments || isDeployments || isReleases || isInstallers || isStarters || isSqlPackages || isInstallerRuntime || isAuditLogs || isUsers;
+
+    var isAdminRole = User.IsInRole(AppRoles.Admin);
+    var isSoftwareRole = User.IsInRole(AppRoles.Software);
+    var isFieldRole = User.IsInRole(AppRoles.Field);
+    var canManage = isAdminRole || isSoftwareRole;
+    var canDownload = canManage || isFieldRole;
 }
 
 @section Styles {
@@ -63,34 +72,55 @@
                             <span class="nav-link-title">配置与资源</span>
                         </a>
                         <div class="collapse @(isBusinessOpen ? "show" : "")" id="menu-business">
-                            <ul class="nav nav-sm flex-column">
-                                <li class="nav-item">
-                                    <a class="nav-link @(isApps ? "active" : "")" href="/Admin/Apps">应用管理</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link @(isDicts ? "active" : "")" href="/Admin/Dicts/Index">字典管理</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link @(isDeployments ? "active" : "")" href="/Admin/Deployments">部署管理</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link @(isEnvironments ? "active" : "")" href="/Admin/Environments">环境管理</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link @(isStarters ? "active" : "")" href="/Admin/Starters">启动器包</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link @(isSqlPackages ? "active" : "")" href="/Admin/SqlPackages">SQL 安装包</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link @(isInstallers ? "active" : "")" href="/Admin/Installers">安装器包</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link @(isInstallerRuntime ? "active" : "")" href="/Admin/InstallerRuntime">安装器运行时</a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link @(isAuditLogs ? "active" : "")" href="/Admin/AuditLogs">审计日志</a>
-                                </li>
+                                                        <ul class="nav nav-sm flex-column">
+                                @if (canManage)
+                                {
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isApps ? "active" : "")" href="/Admin/Apps">应用管理</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isDicts ? "active" : "")" href="/Admin/Dicts/Index">字典管理</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isDeployments ? "active" : "")" href="/Admin/Deployments">部署管理</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isEnvironments ? "active" : "")" href="/Admin/Environments">环境管理</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isReleases ? "active" : "")" href="/Admin/Releases">版本管理</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isStarters ? "active" : "")" href="/Admin/Starters">启动器包</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isSqlPackages ? "active" : "")" href="/Admin/SqlPackages">SQL 安装包</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isInstallers ? "active" : "")" href="/Admin/Installers">安装器包</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isInstallerRuntime ? "active" : "")" href="/Admin/InstallerRuntime">安装器运行时</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isAuditLogs ? "active" : "")" href="/Admin/AuditLogs">审计日志</a>
+                                    </li>
+                                    @if (isAdminRole)
+                                    {
+                                        <li class="nav-item">
+                                            <a class="nav-link @(isUsers ? "active" : "")" href="/Admin/Users">用户管理</a>
+                                        </li>
+                                    }
+                                }
+                                else if (canDownload)
+                                {
+                                    <li class="nav-item">
+                                        <a class="nav-link @(path.StartsWith("/admin/releases") ? "active" : "")" href="/Admin/Releases">版本下载</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(path.StartsWith("/admin/installers") ? "active" : "")" href="/Admin/Installers">安装包下载</a>
+                                    </li>
+                                }
                             </ul>
                         </div>
                     </li>
@@ -157,4 +187,6 @@
 @section Scripts {
     @RenderSection("Scripts", required: false)
 }
+
+
 

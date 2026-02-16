@@ -12,6 +12,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
 {
+    /// <summary>
+    /// 兼容旧路由的字典项创建页面模型，统一跳转到 Edit 页面处理。
+    /// </summary>
     public class CreateModel : PageModel
     {
         private readonly ReleaseDbContext _db; // TODO
@@ -48,15 +51,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
             public string? Remark { get; set; }
         }
 
-        public async Task<IActionResult> OnGetAsync()
+        /// <summary>
+        /// 兼容旧新增路由，重定向到统一新增/编辑页。
+        /// </summary>
+        public IActionResult OnGet()
         {
-            if (typeId <= 0) return BadRequest();
-
-            var type = await _db.Set<SysDictType>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == typeId);
-            if (type == null) return NotFound();
-
-            Input.TypeId = typeId;
-            return Page();
+            return RedirectToPage("./Edit", new { typeId });
         }
 
         public async Task<IActionResult> OnPostAsync()

@@ -1,48 +1,52 @@
-﻿@page "/Admin/Apps/Edit"
+@page "/Admin/Apps/Edit"
 @model CodeReleasePlatform.Web.Pages.Admin.Apps.EditModel
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "编辑应用";
+    ViewData["Title"] = Model.IsCreate ? "新增应用" : "编辑应用";
 }
 
-<h4>编辑应用</h4>
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h4 class="mb-0">@ViewData["Title"]</h4>
+    <a class="btn btn-outline-secondary btn-sm" href="/Admin/Apps">返回列表</a>
+</div>
 
-@if (Model.Entity == null)
-{
-    <div class="alert alert-warning">应用不存在</div>
-    <a class="btn btn-secondary" href="/Admin/Apps">返回</a>
-}
-else
-{
-    <form method="post" class="mt-2">
-        <input type="hidden" asp-for="Entity.Id" />
+<div class="card">
+    <div class="card-body">
+        <form method="post" class="row g-3">
+            <input asp-for="Id" type="hidden" />
 
-        <div class="mb-2">
-            <label class="form-label">AppKey</label>
-            <input class="form-control" asp-for="Entity.AppKey" />
-            <span class="text-danger" asp-validation-for="Entity.AppKey"></span>
-        </div>
+            <div class="col-md-6">
+                <label class="form-label">AppKey</label>
+                <input class="form-control" asp-for="Input.AppKey" />
+                <span class="text-danger" asp-validation-for="Input.AppKey"></span>
+            </div>
 
-        <div class="mb-2">
-            <label class="form-label">名称</label>
-            <input class="form-control" asp-for="Entity.Name" />
-            <span class="text-danger" asp-validation-for="Entity.Name"></span>
-        </div>
+            <div class="col-md-6">
+                <label class="form-label">名称</label>
+                <input class="form-control" asp-for="Input.Name" />
+                <span class="text-danger" asp-validation-for="Input.Name"></span>
+            </div>
 
-        <div class="mb-2">
-            <label class="form-label">描述</label>
-            <textarea class="form-control" asp-for="Entity.Description"></textarea>
-        </div>
+            <div class="col-12">
+                <label class="form-label">描述</label>
+                <textarea class="form-control" asp-for="Input.Description"></textarea>
+                <span class="text-danger" asp-validation-for="Input.Description"></span>
+            </div>
 
-        <div class="form-check mb-3">
-            <input class="form-check-input" asp-for="Entity.IsEnabled" />
-            <label class="form-check-label">启用</label>
-        </div>
+            <div class="col-12">
+                <div class="form-check">
+                    <input class="form-check-input" asp-for="Input.IsEnabled" />
+                    <label class="form-check-label" asp-for="Input.IsEnabled">启用</label>
+                </div>
+            </div>
 
-        <button class="btn btn-primary">保存</button>
-        <a class="btn btn-secondary" href="/Admin/Apps">返回</a>
-    </form>
-}
+            <div class="col-12 d-flex gap-2">
+                <button class="btn btn-primary">保存</button>
+                <a class="btn btn-secondary" href="/Admin/Apps">返回</a>
+            </div>
+        </form>
+    </div>
+</div>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

@@ -1,19 +1,20 @@
-﻿@page "{id:long}"
+@page
 @model CodeReleasePlatform.Web.Pages.Admin.Dicts.EditModel
 @{
-    ViewData["Title"] = "编辑字典类型";
+    ViewData["Title"] = Model.IsCreate ? "新增字典类型" : "编辑字典类型";
     Layout = "_AdminLayout";
 }
 
-<h3 class="mb-3">编辑字典类型</h3>
+<h3 class="mb-3">@ViewData["Title"]</h3>
 
 <form method="post" class="card p-3">
+    <input type="hidden" asp-for="Id" />
     <input type="hidden" asp-for="Input.Id" />
     <input type="hidden" asp-for="Input.Rv" />
 
     <div class="row g-3">
         <div class="col-md-4">
-            <label class="form-label">编码（建议不要随便改）</label>
+            <label class="form-label">编码</label>
             <input class="form-control" asp-for="Input.Code" />
             <span class="text-danger" asp-validation-for="Input.Code"></span>
         </div>

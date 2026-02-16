@@ -1,4 +1,5 @@
 ﻿using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Infrastructure.Paging;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
@@ -66,16 +67,8 @@ public class IndexModel : PageModel
     /// </summary>
     public async Task OnGetAsync()
     {
-        if (PageNo <= 0)
-        {
-            PageNo = 1;
-        }
-
-        var allowedPageSizes = new[] { 20, 50, 100, 200 };
-        if (!allowedPageSizes.Contains(PageSize))
-        {
-            PageSize = 50;
-        }
+        PageNo = PagingHelper.NormalizePageNo(PageNo);
+        PageSize = PagingHelper.NormalizePageSize(PageSize);
 
         var query = _db.RelAuditLogs
             .AsNoTracking()
@@ -102,12 +95,8 @@ public class IndexModel : PageModel
         }
 
         TotalCount = await query.CountAsync();
-        TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
-
-        if (PageNo > TotalPages)
-        {
-            PageNo = TotalPages;
-        }
+        TotalPages = PagingHelper.CalculateTotalPages(TotalCount, PageSize);
+        PageNo = PagingHelper.ClampPageNo(PageNo, TotalPages);
 
         var logs = await query
             .OrderByDescending(x => x.Id)
@@ -251,3 +240,5 @@ public class IndexModel : PageModel
         return parts.Count > 0 ? string.Join(" | ", parts) : "-";
     }
 }
+
+

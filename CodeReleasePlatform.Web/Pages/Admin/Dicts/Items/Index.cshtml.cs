@@ -1,4 +1,5 @@
-using CodeReleasePlatform.Web.Data;
+﻿using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Infrastructure.Paging;
 using CodeReleasePlatform.Web.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -13,8 +14,7 @@ using System.Threading.Tasks;
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
 {
     /// <summary>
-    /// 字典项列表页面模型，负责筛选与分页展示。
-    /// </summary>
+    /// 瀛楀吀椤瑰垪琛ㄩ〉闈㈡ā鍨嬶紝璐熻矗绛涢€変笌鍒嗛〉灞曠ず銆?    /// </summary>
     public class IndexModel : PageModel
     {
         private readonly ReleaseDbContext _db; // TODO
@@ -59,20 +59,11 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
         }
 
         /// <summary>
-        /// 加载字典项列表数据。
-        /// </summary>
+        /// 鍔犺浇瀛楀吀椤瑰垪琛ㄦ暟鎹€?        /// </summary>
         public async Task<IActionResult> OnGetAsync()
         {
-            if (PageNo <= 0)
-            {
-                PageNo = 1;
-            }
-
-            var allowedPageSizes = new[] { 20, 50, 100, 200 };
-            if (!allowedPageSizes.Contains(PageSize))
-            {
-                PageSize = 50;
-            }
+            PageNo = PagingHelper.NormalizePageNo(PageNo);
+        PageSize = PagingHelper.NormalizePageSize(PageSize);
 
             var type = await _db.Set<SysDictType>().AsNoTracking().FirstOrDefaultAsync(x => x.Id == typeId);
             if (type == null) return NotFound();
@@ -95,11 +86,8 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
             }
 
             TotalCount = await query.CountAsync();
-            TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
-            if (PageNo > TotalPages)
-            {
-                PageNo = TotalPages;
-            }
+            TotalPages = PagingHelper.CalculateTotalPages(TotalCount, PageSize);
+        PageNo = PagingHelper.ClampPageNo(PageNo, TotalPages);
 
             Items = await query
                 .OrderBy(x => x.Sort)
@@ -122,3 +110,5 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
         }
     }
 }
+
+

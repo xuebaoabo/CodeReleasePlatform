@@ -1,50 +1,183 @@
 ﻿@page "/Admin"
 @model CodeReleasePlatform.Web.Pages.Admin.IndexModel
+@using CodeReleasePlatform.Web.Security
 @{
     Layout = "_AdminLayout";
     ViewData["Title"] = "后台首页";
+    var canManage = User.IsInRole(AppRoles.Admin) || User.IsInRole(AppRoles.Software);
+
+    var recentTotal = Model.Recent.Count;
+    var runningCount = Model.Recent.Count(x => x.Status == 1);
+    var successCount = Model.Recent.Count(x => x.Status == 2);
+    var failedCount = Model.Recent.Count(x => x.Status == 3);
+    var stoppedCount = Model.Recent.Count(x => x.Status == 4);
+    var statWindowText = Model.StatWindowDays switch
+    {
+        7 => "近7天",
+        30 => "近30天",
+        _ => "全部"
+    };
+
+    string GetStatusText(int status) => status switch
+    {
+        1 => "运行中",
+        2 => "成功",
+        3 => "失败",
+        4 => "已停止",
+        _ => $"状态{status}"
+    };
+
+    string GetStatusBadgeClass(int status) => status switch
+    {
+        1 => "bg-blue-lt text-blue",
+        2 => "bg-green-lt text-green",
+        3 => "bg-red-lt text-red",
+        4 => "bg-secondary-lt text-secondary",
+        _ => "bg-azure-lt text-azure"
+    };
 }
 
 <div class="row g-3">
     <div class="col-sm-6 col-lg-3">
-        <div class="card">
+        <div class="card card-sm">
             <div class="card-body">
-                <div class="card-subtitle mb-2">应用数</div>
-                <div class="kpi-value">@Model.AppCount</div>
-                <div class="kpi-trend">稳定运行</div>
+                <div class="row align-items-center">
+                    <div class="col-auto">
+                        <span class="bg-blue text-white avatar">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-apps" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                                <path d="M4 8l0 -4l4 0l0 4z" />
+                                <path d="M4 20l0 -8l4 0l0 8z" />
+                                <path d="M12 20l0 -4l4 0l0 4z" />
+                                <path d="M12 12l0 -8l4 0l0 8z" />
+                                <path d="M20 20l0 -4l-4 0l0 4z" />
+                                <path d="M20 12l0 -8l-4 0l0 8z" />
+                            </svg>
+                        </span>
+                    </div>
+                    <div class="col">
+                        <div class="font-weight-medium">应用数</div>
+                        <div class="text-secondary">已接入应用</div>
+                    </div>
+                    <div class="col-auto">
+                        <div class="h1 mb-0">@Model.AppCount</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
     <div class="col-sm-6 col-lg-3">
-        <div class="card">
+        <div class="card card-sm">
             <div class="card-body">
-                <div class="card-subtitle mb-2">版本数</div>
-                <div class="kpi-value">@Model.ReleaseCount</div>
-                <div class="kpi-trend">持续迭代</div>
+                <div class="row align-items-center">
+                    <div class="col-auto">
+                        <span class="bg-cyan text-white avatar">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-package" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                                <path d="M12 3l8 4.5l0 9l-8 4.5l-8 -4.5l0 -9z" />
+                                <path d="M12 12l8 -4.5" />
+                                <path d="M12 12l0 9" />
+                                <path d="M12 12l-8 -4.5" />
+                            </svg>
+                        </span>
+                    </div>
+                    <div class="col">
+                        <div class="font-weight-medium">版本数</div>
+                        <div class="text-secondary">可发布版本</div>
+                    </div>
+                    <div class="col-auto">
+                        <div class="h1 mb-0">@Model.ReleaseCount</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
     <div class="col-sm-6 col-lg-3">
-        <div class="card">
+        <div class="card card-sm">
             <div class="card-body">
-                <div class="card-subtitle mb-2">部署记录数</div>
-                <div class="kpi-value">@Model.DeployCount</div>
-                <div class="kpi-trend">可追溯</div>
+                <div class="row align-items-center">
+                    <div class="col-auto">
+                        <span class="bg-purple text-white avatar">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-rocket" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                                <path d="M4.5 16.5c-1.5 1.26 -2 5 -2 5s3.74 -.5 5 -2c.71 -.84 .7 -2.13 -.03 -2.88c-.73 -.75 -2.01 -.8 -2.88 -.12" />
+                                <path d="M12 15l-3 -3a9 9 0 0 1 3 -6c2 -1 4 -1 6 0a9 9 0 0 1 -6 9" />
+                                <path d="M15 9l3 3" />
+                            </svg>
+                        </span>
+                    </div>
+                    <div class="col">
+                        <div class="font-weight-medium">部署记录</div>
+                        <div class="text-secondary">全量可追溯</div>
+                    </div>
+                    <div class="col-auto">
+                        <div class="h1 mb-0">@Model.DeployCount</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
     <div class="col-sm-6 col-lg-3">
-        <div class="card">
+        <div class="card card-sm">
             <div class="card-body">
-                <div class="card-subtitle mb-2">最近部署</div>
-                <div class="kpi-value">@Model.Recent.Count</div>
-                <div class="kpi-trend">Top 10 记录</div>
+                <div class="row align-items-center">
+                    <div class="col-auto">
+                        <span class="bg-green text-white avatar">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="icon icon-tabler icon-tabler-activity" width="24" height="24" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                                <path stroke="none" d="M0 0h24v24H0z" fill="none" />
+                                <path d="M3 12h4l3 8l4 -16l3 8h4" />
+                            </svg>
+                        </span>
+                    </div>
+                    <div class="col">
+                        <div class="font-weight-medium">最近部署</div>
+                        <div class="text-secondary">最近 10 条</div>
+                    </div>
+                    <div class="col-auto">
+                        <div class="h1 mb-0">@recentTotal</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
 <div class="row g-3 mt-1">
+    <div class="col-12">
+        <div class="card">
+            <div class="card-body p-3 p-lg-4">
+                <div class="row g-2 g-lg-3">
+                    @if (canManage)
+                    {
+                        <div class="col-6 col-lg-3">
+                            <a class="btn btn-outline-primary w-100" href="/Admin/Releases/Upload">上传版本包</a>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <a class="btn btn-outline-primary w-100" href="/Admin/Deployments/Deploy">发起部署</a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="col-6 col-lg-3">
+                            <a class="btn btn-outline-primary w-100" href="/Admin/Releases">下载版本包</a>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <a class="btn btn-outline-primary w-100" href="/Admin/Installers">下载安装包</a>
+                        </div>
+                    }
+                    @if (canManage)
+                    {
+                        <div class="col-6 col-lg-3">
+                            <a class="btn btn-outline-secondary w-100" href="/Admin/Apps">应用管理</a>
+                        </div>
+                        <div class="col-6 col-lg-3">
+                            <a class="btn btn-outline-secondary w-100" href="/Admin/AuditLogs">审计日志</a>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
     <div class="col-lg-8">
         <div class="card">
             <div class="card-header">
@@ -66,6 +199,12 @@
                         </tr>
                     </thead>
                     <tbody>
+                        @if (Model.Recent.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center text-secondary py-4">暂无部署记录</td>
+                            </tr>
+                        }
                         @foreach (var d in Model.Recent)
                         {
                             <tr>
@@ -73,7 +212,7 @@
                                 <td>@d.AppKey</td>
                                 <td>@d.Version</td>
                                 <td>@d.EnvKey</td>
-                                <td>@d.Status</td>
+                                <td><span class="badge @GetStatusBadgeClass(d.Status)">@GetStatusText(d.Status)</span></td>
                                 <td>@(string.IsNullOrWhiteSpace(d.PublicUrl) ? "-" : d.PublicUrl)</td>
                             </tr>
                         }
@@ -86,24 +225,138 @@
         <div class="card h-100">
             <div class="card-header">
                 <div>
-                    <div class="card-title">运行概览</div>
-                    <div class="card-subtitle">基础指标</div>
+                    <div class="card-title">状态分布</div>
+                    <div class="card-subtitle">基于最近 10 条部署</div>
                 </div>
             </div>
             <div class="card-body">
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <span class="text-muted">应用数量</span>
-                    <span class="fw-semibold">@Model.AppCount</span>
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-secondary">运行中</span>
+                    <span class="fw-semibold">@runningCount</span>
                 </div>
-                <div class="d-flex justify-content-between align-items-center mb-3">
-                    <span class="text-muted">版本数量</span>
-                    <span class="fw-semibold">@Model.ReleaseCount</span>
+                <div class="progress progress-sm mb-3">
+                    <div class="progress-bar bg-blue" style="width:@(recentTotal == 0 ? 0 : runningCount * 100 / recentTotal)%"></div>
                 </div>
-                <div class="d-flex justify-content-between align-items-center">
-                    <span class="text-muted">部署记录</span>
-                    <span class="fw-semibold">@Model.DeployCount</span>
+
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-secondary">成功</span>
+                    <span class="fw-semibold">@successCount</span>
+                </div>
+                <div class="progress progress-sm mb-3">
+                    <div class="progress-bar bg-green" style="width:@(recentTotal == 0 ? 0 : successCount * 100 / recentTotal)%"></div>
+                </div>
+
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-secondary">失败</span>
+                    <span class="fw-semibold">@failedCount</span>
+                </div>
+                <div class="progress progress-sm mb-3">
+                    <div class="progress-bar bg-red" style="width:@(recentTotal == 0 ? 0 : failedCount * 100 / recentTotal)%"></div>
+                </div>
+
+                <div class="d-flex justify-content-between mb-2">
+                    <span class="text-secondary">已停止</span>
+                    <span class="fw-semibold">@stoppedCount</span>
+                </div>
+                <div class="progress progress-sm">
+                    <div class="progress-bar bg-secondary" style="width:@(recentTotal == 0 ? 0 : stoppedCount * 100 / recentTotal)%"></div>
                 </div>
             </div>
         </div>
     </div>
 </div>
+
+<div class="row g-3 mt-1">
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <div>
+                    <div class="card-title">最近失败告警</div>
+                    <div class="card-subtitle">Top 5 失败部署</div>
+                </div>
+            </div>
+            <div class="list-group list-group-flush">
+                @if (Model.RecentFailed.Count == 0)
+                {
+                    <div class="list-group-item text-secondary">暂无失败记录</div>
+                }
+                @foreach (var f in Model.RecentFailed)
+                {
+                    <div class="list-group-item">
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <div class="fw-semibold">@f.AppKey / @f.EnvKey</div>
+                            <span class="badge bg-red-lt text-red">失败</span>
+                        </div>
+                        <div class="text-secondary small mb-1">版本：@f.Version</div>
+                        <div class="text-secondary small mb-1">时间：@(f.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-")</div>
+                        <div class="small">@(string.IsNullOrWhiteSpace(f.ErrorMessage) ? "无错误详情" : f.ErrorMessage)</div>
+                        <div class="mt-2">
+                            <a class="btn btn-outline-danger btn-sm" href="/Admin/Deployments/Logs?DeploymentId=@f.DeploymentId">查看日志</a>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap w-100">
+                    <div>
+                        <div class="card-title">按应用部署概览</div>
+                        <div class="card-subtitle">Top 8 应用部署统计（@statWindowText）</div>
+                    </div>
+                    <form method="get" class="d-flex align-items-center gap-2">
+                        <label class="form-label mb-0 text-secondary" for="statWindowDays">统计范围</label>
+                        <select class="form-select form-select-sm" id="statWindowDays" name="StatWindowDays" onchange="this.form.submit()">
+                            <option value="7" selected="@(Model.StatWindowDays == 7)">近7天</option>
+                            <option value="30" selected="@(Model.StatWindowDays == 30)">近30天</option>
+                            <option value="0" selected="@(Model.StatWindowDays == 0)">全部</option>
+                        </select>
+                    </form>
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table card-table table-vcenter">
+                    <thead>
+                        <tr>
+                            <th>应用</th>
+                            <th class="text-center">总部署</th>
+                            <th class="text-center">成功</th>
+                            <th class="text-center">失败</th>
+                            <th>成功率</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.AppDeployStats.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="5" class="text-center text-secondary py-4">暂无统计数据</td>
+                            </tr>
+                        }
+                        @foreach (var s in Model.AppDeployStats)
+                        {
+                            var successRate = s.TotalCount == 0 ? 0 : s.SuccessCount * 100 / s.TotalCount;
+
+                            <tr>
+                                <td class="fw-semibold">@s.AppKey</td>
+                                <td class="text-center">@s.TotalCount</td>
+                                <td class="text-center"><span class="badge bg-green-lt text-green">@s.SuccessCount</span></td>
+                                <td class="text-center"><span class="badge bg-red-lt text-red">@s.FailedCount</span></td>
+                                <td>
+                                    <div class="progress progress-sm">
+                                        <div class="progress-bar bg-green" style="width:@successRate%"></div>
+                                    </div>
+                                    <div class="text-secondary small mt-1">@successRate%</div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+

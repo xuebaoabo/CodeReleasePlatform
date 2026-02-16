@@ -1,0 +1,148 @@
+@page "/Admin/Users"
+@model CodeReleasePlatform.Web.Pages.Admin.Users.IndexModel
+@using CodeReleasePlatform.Web.Security
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "用户管理";
+
+    string GetRoleText(string roleCode) => roleCode switch
+    {
+        AppRoles.Admin => "平台管理员",
+        AppRoles.Field => "综合工程",
+        _ => "软件部门"
+    };
+
+    string GetRoleBadgeClass(string roleCode) => roleCode switch
+    {
+        AppRoles.Admin => "bg-purple-lt text-purple",
+        AppRoles.Field => "bg-blue-lt text-blue",
+        _ => "bg-green-lt text-green"
+    };
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h4 class="mb-0">用户管理</h4>
+    <a class="btn btn-primary btn-sm" href="/Admin/Users/Edit">新增用户</a>
+</div>
+
+@if (TempData["UserMessage"] is string userMessage && !string.IsNullOrWhiteSpace(userMessage))
+{
+    <div class="alert alert-success">@userMessage</div>
+}
+@if (TempData["UserError"] is string userError && !string.IsNullOrWhiteSpace(userError))
+{
+    <div class="alert alert-danger">@userError</div>
+}
+
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-3">
+                <label class="form-label">关键字</label>
+                <input class="form-control" name="Q" value="@Model.Q" placeholder="账号/显示名" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">角色</label>
+                <select class="form-select" name="RoleCode">
+                    <option value="">全部角色</option>
+                    <option value="@AppRoles.Software" selected="@(Model.RoleCode == AppRoles.Software)">软件部门</option>
+                    <option value="@AppRoles.Field" selected="@(Model.RoleCode == AppRoles.Field)">综合工程</option>
+                    <option value="@AppRoles.Admin" selected="@(Model.RoleCode == AppRoles.Admin)">平台管理员</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">状态</label>
+                <select class="form-select" name="IsEnabled">
+                    <option value="">全部状态</option>
+                    <option value="true" selected="@(Model.IsEnabled == true)">启用</option>
+                    <option value="false" selected="@(Model.IsEnabled == false)">停用</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">每页</label>
+                @await Html.PartialAsync("_PageSizeSelector", new PageSizeSelectorModel { SelectedSize = Model.PageSize })
+            </div>
+            <div class="col-md-3 d-flex gap-2">
+                <input type="hidden" name="PageNo" value="1" />
+                <button type="submit" class="btn btn-primary">筛选</button>
+                <a href="/Admin/Users" class="btn btn-outline-secondary">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@await Html.PartialAsync("_PagingSummary", new PagingSummaryModel
+{
+    TotalCount = Model.TotalCount,
+    PageNo = Model.PageNo,
+    TotalPages = Model.TotalPages
+})
+
+<table class="table table-sm table-striped">
+    <thead>
+        <tr>
+            <th>账号</th>
+            <th>显示名</th>
+            <th>角色</th>
+            <th>状态</th>
+            <th>上次登录</th>
+            <th>创建时间</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @if (Model.Items.Count == 0)
+        {
+            <tr>
+                <td colspan="7" class="text-muted">暂无记录</td>
+            </tr>
+        }
+        else
+        {
+            @foreach (var item in Model.Items)
+            {
+                <tr>
+                    <td>@item.Username</td>
+                    <td>@(string.IsNullOrWhiteSpace(item.DisplayName) ? "-" : item.DisplayName)</td>
+                    <td><span class="badge @GetRoleBadgeClass(item.RoleCode)">@GetRoleText(item.RoleCode)</span></td>
+                    <td>
+                        @if (item.IsEnabled)
+                        {
+                            <span class="badge bg-green-lt text-green">启用</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-red-lt text-red">停用</span>
+                        }
+                    </td>
+                    <td>@(item.LastLoginAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-")</td>
+                    <td>@item.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td>
+                        <div class="d-flex gap-2">
+                            <a class="btn btn-sm btn-outline-primary" href="/Admin/Users/Edit?id=@item.Id">编辑</a>
+                            <form method="post" asp-page-handler="ToggleEnabled" asp-route-userId="@item.Id"
+                                  onsubmit="return confirm('确认变更该用户状态吗？');">
+                                <input type="hidden" name="Q" value="@Model.Q" />
+                                <input type="hidden" name="RoleCode" value="@Model.RoleCode" />
+                                <input type="hidden" name="IsEnabled" value="@Model.IsEnabled" />
+                                <input type="hidden" name="PageNo" value="@Model.PageNo" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                    @(item.IsEnabled ? "停用" : "启用")
+                                </button>
+                            </form>
+                        </div>
+                    </td>
+                </tr>
+            }
+        }
+    </tbody>
+</table>
+
+@await Html.PartialAsync("_PaginationBar", new PaginationBarModel
+{
+    BasePath = Request.Path,
+    PageNo = Model.PageNo,
+    TotalPages = Model.TotalPages,
+    Query = Request.Query
+})

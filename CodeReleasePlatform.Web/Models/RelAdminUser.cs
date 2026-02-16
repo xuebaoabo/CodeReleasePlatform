@@ -15,6 +15,8 @@ public partial class RelAdminUser
 
     public string? DisplayName { get; set; }
 
+    public string RoleCode { get; set; } = null!;
+
     public bool IsEnabled { get; set; }
 
     public bool IsDeleted { get; set; }

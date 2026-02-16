@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
+using CodeReleasePlatform.Web.Security;
 using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -18,6 +19,11 @@ public class LoginModel : PageModel
     private readonly AdminUserAuthService _authService;
     private readonly AuditLogService _auditLog;
 
+    /// <summary>
+    /// 初始化登录页面模型依赖。
+    /// </summary>
+    /// <param name="authService">后台用户认证服务。</param>
+    /// <param name="auditLog">审计日志服务。</param>
     public LoginModel(AdminUserAuthService authService, AuditLogService auditLog)
     {
         _authService = authService;
@@ -85,7 +91,8 @@ public class LoginModel : PageModel
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-            new(ClaimTypes.Name, user.DisplayName ?? user.Username)
+            new(ClaimTypes.Name, user.DisplayName ?? user.Username),
+            new(ClaimTypes.Role, AdminUserAuthService.NormalizeRole(user.RoleCode))
         };
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
@@ -98,7 +105,7 @@ public class LoginModel : PageModel
             targetType: "admin_user",
             targetId: user.Id,
             httpContext: HttpContext,
-            detail: new { username = user.Username });
+            detail: new { username = user.Username, role = AdminUserAuthService.NormalizeRole(user.RoleCode) });
 
         if (!string.IsNullOrWhiteSpace(ReturnUrl) && Url.IsLocalUrl(ReturnUrl))
         {

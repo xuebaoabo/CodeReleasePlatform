@@ -1,4 +1,5 @@
-using CodeReleasePlatform.Web.Data;
+﻿using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Infrastructure.Paging;
 using CodeReleasePlatform.Web.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -8,17 +9,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-// TODO: 改成你真实 DbContext 命名空间
+// TODO: 鏀规垚浣犵湡瀹?DbContext 鍛藉悕绌洪棿
 // using CodeReleasePlatform.Web.Data;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
 {
     /// <summary>
-    /// 字典类型列表页面模型，负责筛选与分页展示。
-    /// </summary>
+    /// 瀛楀吀绫诲瀷鍒楄〃椤甸潰妯″瀷锛岃礋璐ｇ瓫閫変笌鍒嗛〉灞曠ず銆?    /// </summary>
     public class IndexModel : PageModel
     {
-        private readonly ReleaseDbContext _db; // TODO: 替换成你的 DbContext
+        private readonly ReleaseDbContext _db; // TODO: 鏇挎崲鎴愪綘鐨?DbContext
 
         public IndexModel(ReleaseDbContext db)
         {
@@ -46,20 +46,11 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
         public List<TypeRow> Types { get; set; } = new();
 
         /// <summary>
-        /// 加载字典类型列表数据。
-        /// </summary>
+        /// 鍔犺浇瀛楀吀绫诲瀷鍒楄〃鏁版嵁銆?        /// </summary>
         public async Task OnGetAsync()
         {
-            if (PageNo <= 0)
-            {
-                PageNo = 1;
-            }
-
-            var allowedPageSizes = new[] { 20, 50, 100, 200 };
-            if (!allowedPageSizes.Contains(PageSize))
-            {
-                PageSize = 50;
-            }
+            PageNo = PagingHelper.NormalizePageNo(PageNo);
+        PageSize = PagingHelper.NormalizePageSize(PageSize);
 
             var query = _db.Set<SysDictType>().AsNoTracking();
 
@@ -70,11 +61,8 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
             }
 
             TotalCount = await query.CountAsync();
-            TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
-            if (PageNo > TotalPages)
-            {
-                PageNo = TotalPages;
-            }
+            TotalPages = PagingHelper.CalculateTotalPages(TotalCount, PageSize);
+        PageNo = PagingHelper.ClampPageNo(PageNo, TotalPages);
 
             Types = await query
                 .Select(t => new TypeRow
@@ -105,3 +93,6 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
         }
     }
 }
+
+
+

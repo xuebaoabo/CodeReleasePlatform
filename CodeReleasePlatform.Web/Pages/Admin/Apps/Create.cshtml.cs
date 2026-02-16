@@ -7,6 +7,9 @@ using System.ComponentModel.DataAnnotations;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Apps;
 
+/// <summary>
+/// 兼容旧路由的创建页面模型，统一跳转到 Edit 页面处理。
+/// </summary>
 public class CreateModel : PageModel
 {
     private readonly ReleaseDbContext _db;
@@ -33,7 +36,13 @@ public class CreateModel : PageModel
 
     [BindProperty] public InputModel Input { get; set; } = new();
 
-    public void OnGet() { }
+    /// <summary>
+    /// 兼容旧的新增路由，重定向到统一新增/编辑页。
+    /// </summary>
+    public IActionResult OnGet()
+    {
+        return RedirectToPage("./Edit");
+    }
 
     public async Task<IActionResult> OnPostAsync()
     {

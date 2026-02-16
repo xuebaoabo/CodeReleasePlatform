@@ -1,5 +1,6 @@
 ﻿using CodeReleasePlatform.Web;
 using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Security;
 using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.Features;
@@ -9,7 +10,23 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddRazorPages(options =>
 {
-    options.Conventions.AuthorizeFolder("/Admin");
+    options.Conventions.AuthorizeFolder("/Admin", PermissionPolicies.AdminOrSoftwareOrField);
+
+    options.Conventions.AuthorizeFolder("/Admin/Apps", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizeFolder("/Admin/AuditLogs", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizeFolder("/Admin/Deployments", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizeFolder("/Admin/Dicts", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizeFolder("/Admin/Environments", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizeFolder("/Admin/InstallerRuntime", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizeFolder("/Admin/SqlPackages", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizeFolder("/Admin/Starters", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizeFolder("/Admin/Users", PermissionPolicies.AdminOnly);
+
+    options.Conventions.AuthorizePage("/Admin/Releases/Upload", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizePage("/Admin/Installers/Create", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizePage("/Admin/Apps/Edit", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizePage("/Admin/Dicts/Edit", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizePage("/Admin/Dicts/Items/Edit", PermissionPolicies.AdminOrSoftware);
 });
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
@@ -21,7 +38,17 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.SlidingExpiration = true;
     });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    options.AddPolicy(PermissionPolicies.AdminOnly, policy =>
+        policy.RequireRole(AppRoles.Admin));
+
+    options.AddPolicy(PermissionPolicies.AdminOrSoftwareOrField, policy =>
+        policy.RequireRole(AppRoles.Admin, AppRoles.Software, AppRoles.Field));
+
+    options.AddPolicy(PermissionPolicies.AdminOrSoftware, policy =>
+        policy.RequireRole(AppRoles.Admin, AppRoles.Software));
+});
 
 builder.Services.AddDbContext<ReleaseDbContext>(opt =>
 {

@@ -1,0 +1,35 @@
+﻿@{
+    var path = (Context.Request.Path.Value ?? string.Empty).ToLowerInvariant();
+    var isHome = path == "/" || path == "/index";
+    var isPrivacy = path.StartsWith("/privacy");
+    var isAdmin = path.StartsWith("/admin");
+}
+<aside class="navbar navbar-vertical navbar-expand-lg" data-bs-theme="light">
+    <div class="container-fluid">
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar-menu" aria-controls="sidebar-menu" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <a class="navbar-brand navbar-brand-autodark" asp-page="/Index">
+            <span class="fw-bold">CodeReleasePlatform</span>
+        </a>
+        <div class="collapse navbar-collapse" id="sidebar-menu">
+            <ul class="navbar-nav pt-lg-3">
+                <li class="nav-item">
+                    <a class="nav-link @(isHome ? "active" : "")" asp-page="/Index">
+                        <span class="nav-link-title">Home</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(isPrivacy ? "active" : "")" asp-page="/Privacy">
+                        <span class="nav-link-title">Privacy</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link @(isAdmin ? "active" : "")" href="/Admin">
+                        <span class="nav-link-title">Admin</span>
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</aside>

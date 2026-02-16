@@ -1,13 +1,15 @@
-﻿@page "{id:long}"
+@page
 @model CodeReleasePlatform.Web.Pages.Admin.Dicts.Items.EditModel
 @{
-    ViewData["Title"] = "编辑字典项";
+    ViewData["Title"] = Model.IsCreate ? "新增字典项" : "编辑字典项";
     Layout = "_AdminLayout";
 }
 
-<h3 class="mb-3">编辑字典项</h3>
+<h3 class="mb-3">@ViewData["Title"]</h3>
 
 <form method="post" class="card p-3">
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="TypeId" />
     <input type="hidden" asp-for="Input.Id" />
     <input type="hidden" asp-for="Input.TypeId" />
     <input type="hidden" asp-for="Input.Rv" />
@@ -46,6 +48,7 @@
         <div class="col-12">
             <label class="form-label">备注</label>
             <input class="form-control" asp-for="Input.Remark" />
+            <span class="text-danger" asp-validation-for="Input.Remark"></span>
         </div>
     </div>
 

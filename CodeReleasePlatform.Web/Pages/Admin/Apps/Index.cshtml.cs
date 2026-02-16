@@ -1,4 +1,5 @@
-using CodeReleasePlatform.Web.Data;
+﻿using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Infrastructure.Paging;
 using CodeReleasePlatform.Web.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -7,14 +8,12 @@ using Microsoft.EntityFrameworkCore;
 namespace CodeReleasePlatform.Web.Pages.Admin.Apps;
 
 /// <summary>
-/// 应用列表页面模型，负责筛选与分页查询。
-/// </summary>
+/// 搴旂敤鍒楄〃椤甸潰妯″瀷锛岃礋璐ｇ瓫閫変笌鍒嗛〉鏌ヨ銆?/// </summary>
 public class IndexModel : PageModel
 {
     private readonly ReleaseDbContext _db;
     /// <summary>
-    /// 初始化应用列表页面模型依赖。
-    /// </summary>
+    /// 鍒濆鍖栧簲鐢ㄥ垪琛ㄩ〉闈㈡ā鍨嬩緷璧栥€?    /// </summary>
     public IndexModel(ReleaseDbContext db) => _db = db;
 
     [BindProperty(SupportsGet = true)]
@@ -33,20 +32,11 @@ public class IndexModel : PageModel
     public List<RelApp> Items { get; set; } = new();
 
     /// <summary>
-    /// 加载应用列表数据。
-    /// </summary>
+    /// 鍔犺浇搴旂敤鍒楄〃鏁版嵁銆?    /// </summary>
     public async Task OnGetAsync()
     {
-        if (PageNo <= 0)
-        {
-            PageNo = 1;
-        }
-
-        var allowedPageSizes = new[] { 20, 50, 100, 200 };
-        if (!allowedPageSizes.Contains(PageSize))
-        {
-            PageSize = 50;
-        }
+        PageNo = PagingHelper.NormalizePageNo(PageNo);
+        PageSize = PagingHelper.NormalizePageSize(PageSize);
 
         var query = _db.RelApps.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(Q))
@@ -56,11 +46,8 @@ public class IndexModel : PageModel
         }
 
         TotalCount = await query.CountAsync();
-        TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
-        if (PageNo > TotalPages)
-        {
-            PageNo = TotalPages;
-        }
+        TotalPages = PagingHelper.CalculateTotalPages(TotalCount, PageSize);
+        PageNo = PagingHelper.ClampPageNo(PageNo, TotalPages);
 
         Items = await query
             .OrderBy(x => x.AppKey)
@@ -69,3 +56,5 @@ public class IndexModel : PageModel
             .ToListAsync();
     }
 }
+
+

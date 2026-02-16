@@ -34,12 +34,7 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label">每页</label>
-                <select class="form-select" name="PageSize">
-                    <option value="20" selected="@(Model.PageSize == 20)">20</option>
-                    <option value="50" selected="@(Model.PageSize == 50)">50</option>
-                    <option value="100" selected="@(Model.PageSize == 100)">100</option>
-                    <option value="200" selected="@(Model.PageSize == 200)">200</option>
-                </select>
+                                @await Html.PartialAsync("_PageSizeSelector", new PageSizeSelectorModel { SelectedSize = Model.PageSize })
             </div>
             <div class="col-md-2 d-flex gap-2">
                 <input type="hidden" name="PageNo" value="1" />
@@ -50,9 +45,12 @@
     </div>
 </div>
 
-<div class="d-flex justify-content-between align-items-center mb-2">
-    <div class="text-muted">共 @Model.TotalCount 条，当前第 @Model.PageNo / @Model.TotalPages 页</div>
-</div>
+@await Html.PartialAsync("_PagingSummary", new PagingSummaryModel
+{
+    TotalCount = Model.TotalCount,
+    PageNo = Model.PageNo,
+    TotalPages = Model.TotalPages
+})
 
 <div class="card">
     <div class="table-responsive">
@@ -143,28 +141,12 @@
     </div>
 </div>
 
-<nav class="mt-3">
-    <ul class="pagination mb-0">
-        <li class="page-item @(Model.PageNo <= 1 ? "disabled" : "")">
-            <a class="page-link"
-               href="/Admin/Environments?AppId=@Model.AppId&EnvScope=@Model.EnvScope&ShowDisabled=@Model.ShowDisabled&PageSize=@Model.PageSize&PageNo=@(Model.PageNo - 1)">上一页</a>
-        </li>
+@await Html.PartialAsync("_PaginationBar", new PaginationBarModel
+{
+    BasePath = Request.Path,
+    PageNo = Model.PageNo,
+    TotalPages = Model.TotalPages,
+    Query = Request.Query
+})
 
-        @{
-            var start = Math.Max(1, Model.PageNo - 2);
-            var end = Math.Min(Model.TotalPages, Model.PageNo + 2);
-        }
-        @for (var p = start; p <= end; p++)
-        {
-            <li class="page-item @(p == Model.PageNo ? "active" : "")">
-                <a class="page-link"
-                   href="/Admin/Environments?AppId=@Model.AppId&EnvScope=@Model.EnvScope&ShowDisabled=@Model.ShowDisabled&PageSize=@Model.PageSize&PageNo=@p">@p</a>
-            </li>
-        }
 
-        <li class="page-item @(Model.PageNo >= Model.TotalPages ? "disabled" : "")">
-            <a class="page-link"
-               href="/Admin/Environments?AppId=@Model.AppId&EnvScope=@Model.EnvScope&ShowDisabled=@Model.ShowDisabled&PageSize=@Model.PageSize&PageNo=@(Model.PageNo + 1)">下一页</a>
-        </li>
-    </ul>
-</nav>

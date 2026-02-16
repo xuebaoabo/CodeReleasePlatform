@@ -37,6 +37,10 @@ public partial class ReleaseDbContext
             entity.Property(e => e.DisplayName)
                 .HasMaxLength(128)
                 .HasColumnName("display_name");
+            entity.Property(e => e.RoleCode)
+                .HasMaxLength(32)
+                .HasDefaultValue("software")
+                .HasColumnName("role_code");
             entity.Property(e => e.IsEnabled)
                 .HasDefaultValue(true)
                 .HasColumnName("is_enabled");

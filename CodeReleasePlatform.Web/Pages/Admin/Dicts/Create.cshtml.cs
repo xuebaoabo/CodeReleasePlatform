@@ -12,6 +12,9 @@ using System.Threading.Tasks;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
 {
+    /// <summary>
+    /// 兼容旧路由的字典类型创建页面模型，统一跳转到 Edit 页面处理。
+    /// </summary>
     public class CreateModel : PageModel
     {
         private readonly ReleaseDbContext _db; // TODO
@@ -40,7 +43,13 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
             public string? Remark { get; set; }
         }
 
-        public void OnGet() { }
+        /// <summary>
+        /// 兼容旧新增路由，重定向到统一新增/编辑页。
+        /// </summary>
+        public IActionResult OnGet()
+        {
+            return RedirectToPage("./Edit");
+        }
 
         public async Task<IActionResult> OnPostAsync()
         {

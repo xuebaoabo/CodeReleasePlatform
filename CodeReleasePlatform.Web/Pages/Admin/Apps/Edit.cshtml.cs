@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
 using CodeReleasePlatform.Web.Services;
@@ -7,10 +8,19 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Apps;
 
+/// <summary>
+/// 应用新增/编辑页面模型，通过 Id 复用同一页面。
+/// </summary>
 public class EditModel : PageModel
 {
     private readonly ReleaseDbContext _db;
     private readonly AuditLogService _auditLog;
+
+    /// <summary>
+    /// 初始化应用新增/编辑页面模型依赖。
+    /// </summary>
+    /// <param name="db">数据库上下文。</param>
+    /// <param name="auditLog">审计日志服务。</param>
     public EditModel(ReleaseDbContext db, AuditLogService auditLog)
     {
         _db = db;
@@ -21,52 +31,127 @@ public class EditModel : PageModel
     public long Id { get; set; }
 
     [BindProperty]
-    public RelApp? Entity { get; set; }
+    public InputModel Input { get; set; } = new();
 
-    public async Task<IActionResult> OnGetAsync()
+    public bool IsCreate => Id <= 0;
+
+    /// <summary>
+    /// 应用新增/编辑输入模型。
+    /// </summary>
+    public class InputModel
     {
-        Entity = await _db.RelApps.AsNoTracking().FirstOrDefaultAsync(x => x.Id == Id);
-        if (Entity == null) return Page();
-        return Page();
+        [Required(ErrorMessage = "请输入 AppKey")]
+        [StringLength(64)]
+        public string AppKey { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "请输入名称")]
+        [StringLength(128)]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(512)]
+        public string? Description { get; set; }
+
+        public bool IsEnabled { get; set; } = true;
     }
 
-    public async Task<IActionResult> OnPostAsync()
+    /// <summary>
+    /// 加载新增/编辑页面。
+    /// </summary>
+    public async Task<IActionResult> OnGetAsync()
     {
-        if (Entity == null) return Redirect("/Admin/Apps");
-
-        // 基础校验（你也可以依赖 DB 约束）
-        if (string.IsNullOrWhiteSpace(Entity.AppKey))
-            ModelState.AddModelError("Entity.AppKey", "AppKey 不能为空");
-        if (string.IsNullOrWhiteSpace(Entity.Name))
-            ModelState.AddModelError("Entity.Name", "名称不能为空");
-
-        if (!ModelState.IsValid) return Page();
-
-        var dbEntity = await _db.RelApps.FirstOrDefaultAsync(x => x.Id == Entity.Id);
-        if (dbEntity == null) return Redirect("/Admin/Apps");
-
-        // 如果你有唯一索引 app_key，建议防重复
-        var newKey = Entity.AppKey.Trim();
-        var exists = await _db.RelApps.AnyAsync(x => x.Id != dbEntity.Id && x.AppKey == newKey);
-        if (exists)
+        if (IsCreate)
         {
-            ModelState.AddModelError("Entity.AppKey", "AppKey 已存在");
             return Page();
         }
 
-        dbEntity.AppKey = newKey;
-        dbEntity.Name = Entity.Name.Trim();
-        dbEntity.Description = Entity.Description;
-        dbEntity.IsEnabled = Entity.IsEnabled;
+        var app = await _db.RelApps.AsNoTracking().FirstOrDefaultAsync(x => x.Id == Id);
+        if (app == null)
+        {
+            return RedirectToPage("./Index");
+        }
+
+        Input = new InputModel
+        {
+            AppKey = app.AppKey,
+            Name = app.Name,
+            Description = app.Description,
+            IsEnabled = app.IsEnabled
+        };
+        return Page();
+    }
+
+    /// <summary>
+    /// 提交新增或编辑应用。
+    /// </summary>
+    public async Task<IActionResult> OnPostAsync()
+    {
+        if (!ModelState.IsValid)
+        {
+            return Page();
+        }
+
+        var appKey = Input.AppKey.Trim();
+        var name = Input.Name.Trim();
+
+        if (IsCreate)
+        {
+            var exists = await _db.RelApps.AnyAsync(x => x.AppKey == appKey);
+            if (exists)
+            {
+                ModelState.AddModelError("Input.AppKey", "AppKey 已存在");
+                return Page();
+            }
+
+            var entity = new RelApp
+            {
+                AppKey = appKey,
+                Name = name,
+                Description = Input.Description,
+                IsEnabled = Input.IsEnabled,
+                CreatedAt = DateTime.Now
+            };
+
+            _db.RelApps.Add(entity);
+            await _db.SaveChangesAsync();
+
+            await _auditLog.WriteAsync(
+                action: "app_create",
+                targetType: "app",
+                targetId: entity.Id,
+                httpContext: HttpContext,
+                detail: new { entity.AppKey, entity.Name, entity.IsEnabled });
+
+            return RedirectToPage("./Index");
+        }
+
+        var dbEntity = await _db.RelApps.FirstOrDefaultAsync(x => x.Id == Id);
+        if (dbEntity == null)
+        {
+            return RedirectToPage("./Index");
+        }
+
+        var keyExists = await _db.RelApps.AnyAsync(x => x.Id != dbEntity.Id && x.AppKey == appKey);
+        if (keyExists)
+        {
+            ModelState.AddModelError("Input.AppKey", "AppKey 已存在");
+            return Page();
+        }
+
+        dbEntity.AppKey = appKey;
+        dbEntity.Name = name;
+        dbEntity.Description = Input.Description;
+        dbEntity.IsEnabled = Input.IsEnabled;
         dbEntity.UpdatedAt = DateTime.Now;
 
         await _db.SaveChangesAsync();
+
         await _auditLog.WriteAsync(
             action: "app_edit",
             targetType: "app",
             targetId: dbEntity.Id,
             httpContext: HttpContext,
             detail: new { dbEntity.AppKey, dbEntity.Name, dbEntity.IsEnabled });
-        return Redirect("/Admin/Apps");
+
+        return RedirectToPage("./Index");
     }
 }

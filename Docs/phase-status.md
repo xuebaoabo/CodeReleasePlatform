@@ -680,3 +680,474 @@ ON rel_sql_package(version, edition);
 ### 下一步
 1. 可选：提取列表页公共筛选/分页组件，降低维护成本。
 2. 可选：统一列表页“空数据提示”与“操作后回跳策略”的交互细节。
+
+---
+
+## 阶段盘点（2026-02-16，列表页公共化改造）
+
+### 已完成
+- 已抽取分页公共工具 `PagingHelper`，统一处理页码归一化、每页条数校验、总页数计算与页码钳制。
+- 已抽取分页相关公共视图模型：
+  - `PageSizeSelectorModel`
+  - `PagingSummaryModel`
+  - `PaginationBarModel`
+- 已新增并接入三个可复用局部视图：
+  - `_PageSizeSelector`（每页下拉）
+  - `_PagingSummary`（总数/当前页摘要）
+  - `_PaginationBar`（上一页/页码窗口/下一页）
+- 已将以下列表页改为复用公共分页组件与公共分页逻辑：
+  - `/Admin/Apps`
+  - `/Admin/Releases`
+  - `/Admin/Installers`
+  - `/Admin/Starters`
+  - `/Admin/SqlPackages`
+  - `/Admin/Environments`
+  - `/Admin/Dicts`
+  - `/Admin/Dicts/Items`
+  - `/Admin/AuditLogs`
+- 已完成编译校验：`dotnet build CodeReleasePlatform.sln` 通过（0 warning，0 error）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Infrastructure/Paging/PagingHelper.cs`
+  - `CodeReleasePlatform.Web/Models/Paging/PageSizeSelectorModel.cs`
+  - `CodeReleasePlatform.Web/Models/Paging/PaginationModels.cs`
+  - `CodeReleasePlatform.Web/Pages/Shared/_PageSizeSelector.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Shared/_PagingSummary.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Shared/_PaginationBar.cshtml`
+  - `CodeReleasePlatform.Web/Pages/_ViewImports.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Apps/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Apps/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Releases/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Releases/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Installers/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Installers/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Starters/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Starters/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/SqlPackages/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/SqlPackages/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Environments/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Environments/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Items/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Items/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/AuditLogs/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/AuditLogs/Index.cshtml.cs`
+
+### 待补充
+- 当前“筛选条件卡片”的布局仍是页面内手写，尚未抽成统一筛选容器组件。
+- 各列表页筛选字段（关键字、应用、作用域、时间范围）还未抽象成可配置化元数据驱动。
+
+### 风险
+- 分页导航当前基于 `Request.Query` 透传参数；若后续新增复杂筛选对象绑定，需确认查询参数序列化策略一致，避免漏参。
+- `PaginationBarModel` 目前默认保留所有查询参数，若后续引入敏感参数（临时 token）需显式排除。
+
+### 下一步
+1. 继续第二步：抽取“统一筛选表单容器（含提交/重置）”局部视图，减少列表页重复 HTML 结构。
+2. 为分页公共件补最小单元测试（`PagingHelper`）与一个 Razor 集成回归测试样例，降低后续改动风险。
+
+---
+
+## 阶段盘点（2026-02-16，Tabler 全站皮肤替换）
+
+### 已完成
+- 已将全站布局基础骨架统一为 Tabler 风格：`page + navbar-vertical + navbar + page-wrapper + page-body`。
+- 已重写 `Pages/Shared/_Layout.cshtml` 的资源引用与默认导航结构：
+  - 资源改为本地 Tabler：`~/lib/tabler/dist/css/tabler.min.css`、`~/lib/tabler/dist/js/tabler.min.js`。
+  - 保留 Razor 结构：`@RenderBody()`、`@RenderSection("Scripts")`、`@RenderSection("Styles")`。
+  - 默认侧边栏改为 Partial（`_Sidebar.cshtml`），并保留 Admin 页面通过 `@section Sidebar/@section Topbar` 覆盖布局能力。
+- 已新增通用侧边栏 `Pages/Shared/_Sidebar.cshtml`（Home/Privacy/Admin 入口）。
+- 已清理默认 Bootstrap 模板遗留样式，避免与 Tabler 冲突（`site.css`、`_Layout.cshtml.css`）。
+- 已从官方推荐 jsDelivr（`@tabler/core@1.4.0`）下载并落地本地静态资源到 `wwwroot/lib/tabler/dist/`。
+- 已完成可构建验证（独立输出目录）：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过。
+- 已完成运行态页面结构验证（临时实例）：首页 HTML 确认包含 Tabler 本地 CSS/JS 与 `sidebar-menu` 结构。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Shared/_Layout.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Shared/_Sidebar.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Shared/_Layout.cshtml.css`
+  - `CodeReleasePlatform.Web/wwwroot/css/site.css`
+  - `CodeReleasePlatform.Web/wwwroot/lib/tabler/dist/css/tabler.min.css`
+  - `CodeReleasePlatform.Web/wwwroot/lib/tabler/dist/js/tabler.min.js`
+
+### 待补充
+- 目前仅完成“全站皮肤层”替换，业务页面内部表格/表单细节样式仍沿用原有写法，可按模块逐步做 Tabler 组件化优化。
+- 通用侧边栏目前为基础菜单（Home/Privacy/Admin），后续可按业务导航需求扩展。
+
+### 风险
+- 机器上已有运行中的 `CodeReleasePlatform.Web` 进程占用默认 `bin\Debug/Release` 输出，直接 `dotnet build` 到默认输出会出现文件锁（本次已通过独立输出目录规避）。
+- 后台页面仍加载自定义 `admin.css`，个别视觉细节可能覆盖 Tabler 默认样式（功能不受影响）。
+
+### 下一步
+1. 按业务优先级逐页将筛选区、按钮组、表格、空态提示统一为 Tabler 组件写法，减少旧样式混排。
+2. 统一收敛 `admin.css` 中可被 Tabler 原生样式替代的规则，降低维护成本。
+3. 你确认菜单信息架构后，我再把 `_Sidebar.cshtml` 扩展为完整站点导航（含权限可见性控制）。
+
+---
+
+## 阶段盘点（2026-02-16，修复 jQuery Validate 运行时报错）
+
+### 已完成
+- 已修复 `jquery.validate.min.js` 运行时报错（`jQuery` 未定义）：在全局布局恢复 `jQuery` 脚本加载，并确保在页面 `@section Scripts` 之前可用。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Shared/_Layout.cshtml`
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+
+### 待补充
+- 可后续评估是否需要将表单校验脚本按页面懒加载优化，减少非表单页脚本体积。
+
+### 风险
+- 若后续再次调整全局脚本顺序，需保持 `jQuery` 在 `jquery.validate` / `jquery.validate.unobtrusive` 之前加载。
+
+### 下一步
+1. 你刷新浏览器缓存后复测表单页（Ctrl+F5），确认该报错消失。
+2. 若仍有 JS 异常，我继续按控制台堆栈逐条处理。
+
+---
+
+## 阶段盘点（2026-02-16，登录页独立布局修复）
+
+### 已完成
+- 已修复登录页错误继承主站布局的问题：登录页不再显示左侧菜单与顶部菜单。
+- 新增独立认证布局 `Pages/Shared/_AuthLayout.cshtml`，仅保留登录页所需基础结构与脚本。
+- 新增 `Pages/Account/_ViewStart.cshtml`，将 `Pages/Account` 下页面默认布局切换为 `_AuthLayout`。
+- 已验证 `/Account/Login` HTML 不包含 `navbar-vertical` 与 `sidebar-menu`。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Shared/_AuthLayout.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Account/_ViewStart.cshtml`
+
+### 待补充
+- 认证页目前为简洁布局，后续可按品牌规范补充背景图、Logo 与辅助文案。
+
+### 风险
+- 若后续在 `Pages/Account` 下新增“需要主站壳”的页面，需显式指定 `Layout = "_Layout"` 或放到其他目录。
+
+### 下一步
+1. 你刷新并复测登录页 UI（建议 Ctrl+F5）。
+2. 若确认无误，我再继续处理你后续 Tabler 细节（比如登录页视觉统一）。
+
+---
+
+## 阶段盘点（2026-02-16，后台首页视觉与信息层次增强）
+
+### 已完成
+- 已完成 `/Admin` 首页 UI 增强改造（不改业务逻辑与数据来源）：
+  - KPI 卡片由单行文本升级为带图标信息卡；
+  - 新增“快捷入口”操作区（上传版本包、发起部署、应用管理、审计日志）；
+  - 最近部署表格新增空态提示与状态徽标（运行中/成功/失败/已停止）；
+  - 右侧卡片改为“状态分布”并展示最近 10 条部署的进度条占比。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Index.cshtml`
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+
+### 待补充
+- 当前状态映射仍以内联规则维护，后续可统一抽取为共享状态显示组件。
+
+### 风险
+- 状态分布基于“最近 10 条部署”，样本较小时波动较大，不代表全局长期趋势。
+
+### 下一步
+1. 若你认可这版方向，我可以继续把首页增加“按应用分组的最近部署”与“最近失败告警”两个模块。
+2. 可选：把首页快捷入口按权限动态显示，避免不同角色看到无权限入口。
+
+---
+
+## 阶段盘点（2026-02-16，后台首页第二步增强）
+
+### 已完成
+- 已在后台首页新增“最近失败告警”模块（Top 5 失败部署），展示应用/环境、版本、时间与错误信息。
+- 已在后台首页新增“按应用部署概览”模块（Top 8），展示总部署、成功数、失败数与成功率进度条。
+- 已扩展首页页面模型数据：
+  - `RecentFailed`
+  - `AppDeployStats`
+- 已为本次修改的页面模型补齐中文注释（类、构造函数、方法、内部展示模型）。
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Index.cshtml.cs`
+
+### 待补充
+- 失败告警当前为列表展示，尚未提供“跳转到部署日志详情”的直达按钮。
+- 按应用统计当前为全量历史聚合，尚未增加时间范围筛选（如近7天/30天）。
+
+### 风险
+- 若历史部署数据量持续增长，全量应用聚合查询成本会增加，后续可考虑加时间窗口或预聚合缓存。
+
+### 下一步
+1. 增加“失败记录直达日志页”入口，缩短排障路径。
+2. 为“按应用部署概览”增加时间范围切换（近7天/30天/全部）。
+3. 可选：新增“最近成功部署”或“待处理异常数”卡片，增强运维可见性。
+
+---
+
+## 阶段盘点（2026-02-16，首页失败日志直达与统计时间范围）
+
+### 已完成
+- 已在后台首页“最近失败告警”模块增加“查看日志”按钮，支持一键跳转：`/Admin/Deployments/Logs?DeploymentId=...`。
+- 已为“按应用部署概览”增加统计时间范围切换（近7天/近30天/全部）。
+- 已在首页页面模型新增 `StatWindowDays`（GET 参数），并实现参数合法性归一化（仅允许 7/30/0）。
+- 应用部署统计查询已按时间范围动态过滤，默认近30天。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Index.cshtml.cs`
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+
+### 待补充
+- 当前时间范围切换为同步提交，下阶段可优化为更平滑的无刷新切换（可选）。
+
+### 风险
+- “全部”统计在部署数据量极大时查询成本会提高，后续可考虑限制最大时间窗口或增加统计缓存。
+
+### 下一步
+1. 在失败告警中增加“应用到部署列表过滤”的快捷入口，进一步缩短排障路径。
+2. 可选：将统计时间范围扩展到“自定义开始/结束时间”。
+3. 可选：为首页卡片补充今日新增发布/今日部署成功率指标。
+
+---
+
+## 阶段盘点（2026-02-16，人员权限分层 RBAC 落地）
+
+### 已完成
+- 已按“软件部门 + 综合工程部门”场景落地最小可用 RBAC：
+  - 角色：`admin`（平台管理员）、`software`（软件部门）、`field`（综合工程）。
+- 已扩展后台用户模型与映射：
+  - `rel_admin_user` 新增/映射 `role_code` 字段；
+  - 登录成功后写入 `ClaimTypes.Role`，用于策略授权与菜单可见性控制。
+- 已新增授权常量：
+  - `AppRoles`
+  - `PermissionPolicies`
+- 已在 `Program.cs` 接入页面级授权策略：
+  - `/Admin`：三类角色可访问；
+  - 管理类目录（Apps/Dicts/Deployments/Environments/SqlPackages/Starters/InstallerRuntime/AuditLogs）：仅 `admin/software`；
+  - `Releases/Upload`、`Installers/Create`：仅 `admin/software`。
+- 已在页面与 Handler 落地越权防护：
+  - `Releases/Index`、`Installers/Index` 对删除按钮按角色隐藏；
+  - `OnPostDeleteAsync` 追加服务端角色校验（`field` 直接 `Forbid`）。
+- 已按角色调整后台导航菜单：
+  - `admin/software` 显示完整管理菜单；
+  - `field` 仅显示下载相关入口（版本下载、安装包下载）。
+- 已补充 SQL 脚本：
+  - 新增增量脚本 `Docs/sql/20260216_add_rel_admin_user_role_code.sql`；
+  - 更新初始化脚本 `Docs/sql/20260215_add_rel_admin_user.sql`（含 `role_code`）。
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Program.cs`
+  - `CodeReleasePlatform.Web/Services/AdminUserAuthService.cs`
+  - `CodeReleasePlatform.Web/Pages/Account/Login.cshtml.cs`
+  - `CodeReleasePlatform.Web/Models/RelAdminUser.cs`
+  - `CodeReleasePlatform.Web/Data/ReleaseDbContext.Partial.cs`
+  - `CodeReleasePlatform.Web/Pages/Shared/_AdminLayout.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Releases/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Releases/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Installers/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Installers/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Security/AppRoles.cs`
+  - `CodeReleasePlatform.Web/Security/PermissionPolicies.cs`
+  - `Docs/sql/20260215_add_rel_admin_user.sql`
+  - `Docs/sql/20260216_add_rel_admin_user_role_code.sql`
+
+### 待补充
+- 目前 `field` 角色以“下载可用”优先，尚未单独建设“下载中心”聚合页（后续可减少菜单分散）。
+- 尚未提供后台用户管理页来维护 `role_code`（当前需 SQL 维护）。
+
+### 风险
+- 若数据库未执行 `role_code` 脚本，登录后角色将不可用，策略会导致访问异常。
+- 当前 `AccessDeniedPath` 仍指向登录页，权限不足时体验不够直观（可后续新增 403 页面）。
+
+### 下一步
+1. 先在数据库执行：`Docs/sql/20260216_add_rel_admin_user_role_code.sql`。
+2. 按人员分工分配角色：软件部门=`software`，综合工程=`field`。
+3. 可选：新增 `/Admin/Users` 用户管理页（改密 + 启停 + 角色维护），彻底去掉手工 SQL 维护。
+
+---
+
+## 阶段盘点（2026-02-16，新增后台用户管理页）
+
+### 已完成
+- 已新增后台用户管理页面：`/Admin/Users`（仅 `admin` 角色可访问）。
+- 页面能力已落地：
+  - 用户筛选与分页（按关键字/角色/启停状态）；
+  - 新增用户（账号、显示名、初始密码、角色）；
+  - 启用/停用用户（禁止停用当前登录账号）；
+  - 重置用户密码（现场输入新密码）。
+- 已接入审计日志动作：
+  - `admin_user_create`
+  - `admin_user_enable`
+  - `admin_user_disable`
+  - `admin_user_reset_password`
+- 已新增管理员专用授权策略 `AdminOnly` 并接入：
+  - `Program.cs` 增加 `/Admin/Users` 目录授权。
+- 已更新后台菜单：管理员可见“用户管理”入口。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Users/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Users/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Program.cs`
+  - `CodeReleasePlatform.Web/Security/PermissionPolicies.cs`
+  - `CodeReleasePlatform.Web/Pages/Shared/_AdminLayout.cshtml`
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+
+### 待补充
+- 目前用户管理页未提供“角色变更”独立操作（当前通过新建时指定角色，后续可补角色编辑）。
+- 暂未提供“软删除用户”能力，当前以启停为主。
+
+### 风险
+- 重置密码为管理操作，建议后续补“密码复杂度提示”与“二次确认”交互，降低误操作风险。
+
+### 下一步
+1. 增加用户“角色变更”操作（admin/software/field 可切换）。
+2. 可选：新增“强制下线（注销现有会话）”能力。
+3. 可选：补一个 403 页面替代跳回登录页，提升权限不足体验。
+
+---
+
+## 阶段盘点（2026-02-16，用户角色可编辑）
+
+### 已完成
+- 已在 `/Admin/Users` 增加用户角色变更能力（软件部门/综合工程/平台管理员）。
+- 已新增处理器 `OnPostChangeRoleAsync`，支持角色修改并写审计日志：`admin_user_change_role`。
+- 已增加关键保护：禁止修改当前登录账号的角色，避免管理员误改后立即失去权限。
+- 已修复 `Users` 页面与模型中的文本编码问题，统一为可读中文。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Users/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Users/Index.cshtml.cs`
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+
+### 待补充
+- 当前角色变更为单条即时提交，后续可补“批量角色调整”。
+
+### 风险
+- 若管理员账号较少，仍需规范操作流程，避免将唯一管理员账号停用（当前已禁止停用当前登录账号，但不阻止停用其他管理员）。
+
+### 下一步
+1. 可选：为“停用账号”增加“至少保留 1 个启用管理员”的硬校验。
+2. 可选：加“强制下线”能力（重置密码/停用后立即使旧会话失效）。
+3. 可选：补一个 403 权限不足页面，替代当前跳登录页的体验。
+
+---
+
+## 阶段盘点（2026-02-16，Users 改为列表与新增编辑分离）
+
+### 已完成
+- 已将用户管理改为“列表页 + 新增/编辑复用页”结构：
+  - 列表页：`/Admin/Users`（仅筛选、分页、启停、跳转编辑）；
+  - 新增/编辑页：`/Admin/Users/Edit`（通过 `id` 复用：`id<=0` 新增，`id>0` 编辑）。
+- 编辑页已支持：
+  - 账号（编辑模式只读）
+  - 显示名
+  - 角色
+  - 启停状态
+  - 密码（编辑时留空不改）
+- 已增加编辑页保护规则：
+  - 禁止修改当前登录账号角色；
+  - 禁止停用当前登录账号；
+  - 编辑模式禁止修改账号。
+- 审计动作：
+  - 新增：`admin_user_create`
+  - 编辑：`admin_user_edit`
+  - 列表启停：`admin_user_enable` / `admin_user_disable`
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Users/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Users/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Users/Edit.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Users/Edit.cshtml.cs`
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+
+### 待补充
+- 其余模块（Apps/Dicts/Releases/Installers 等）仍未统一为“单一新增编辑页（按 id 复用）”模式。
+
+### 风险
+- 当前仅完成 Users 模块重构；在全站统一前，不同模块页面形态仍存在差异，可能增加培训与维护成本。
+
+### 下一步
+1. 按同一规范迁移 `Apps`（优先），将 Create/Edit 合并为一个 Edit 页（id 复用）。
+2. 迁移 `Dicts` 与 `Dicts/Items`。
+3. 迁移 `SqlPackages`、`Starters`、`Installers`（其中 Installers 可保留生成页并补编辑页约束）。
+
+---
+
+## 阶段盘点（2026-02-16，Apps 改为列表与新增编辑分离）
+
+### 已完成
+- 已将 Apps 模块改为“列表页 + 新增/编辑复用页”结构：
+  - 列表页：`/Admin/Apps`；
+  - 新增/编辑复用页：`/Admin/Apps/Edit`（`id<=0` 新增，`id>0` 编辑）。
+- 已调整 Apps 列表入口：
+  - “新增应用”跳转改为 `/Admin/Apps/Edit`；
+  - “编辑”继续跳转 `/Admin/Apps/Edit?id=...`。
+- 已重写 Apps 编辑页面模型，统一处理新增与编辑，并保留审计日志：
+  - 新增：`app_create`
+  - 编辑：`app_edit`
+- 已将旧路由 `/Admin/Apps/Create` 改为兼容跳转到统一 Edit 页（避免旧链接失效）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Apps/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Apps/Edit.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Apps/Edit.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Apps/Create.cshtml.cs`
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+
+### 待补充
+- Apps 仍保留 `/Admin/Apps/Delete` 独立删除页（符合“列表 + 新增编辑分离”但未收敛删除交互形态）。
+
+### 风险
+- 旧 Create 页面已做跳转兼容；若未来删除该路由，需确认外部书签和文档链接已同步更新。
+
+### 下一步
+1. 按同一规范继续迁移 `Dicts` 与 `Dicts/Items`（优先）。
+2. 再迁移 `SqlPackages` 与 `Starters` 的新增/编辑页复用逻辑。
+3. 统一删除交互策略（弹窗确认 vs 独立确认页）。
+
+---
+
+## 阶段盘点（2026-02-16，Dicts 与 Dicts/Items 新增编辑合并）
+
+### 已完成
+- 已将 `Dicts` 模块改为“列表页 + 新增/编辑复用页”结构：
+  - 列表页：`/Admin/Dicts/Index`
+  - 新增/编辑复用页：`/Admin/Dicts/Edit`（`id<=0` 新增，`id>0` 编辑）
+- 已将 `Dicts/Items` 模块改为“列表页 + 新增/编辑复用页”结构：
+  - 列表页：`/Admin/Dicts/Items/Index`
+  - 新增/编辑复用页：`/Admin/Dicts/Items/Edit`（`id<=0` 新增，`id>0` 编辑）
+- 已调整列表页入口：
+  - 字典类型“新增”改到 `Dicts/Edit`
+  - 字典项“新增”改到 `Items/Edit?typeId=...`
+- 已保留旧路由兼容：
+  - `Dicts/Create` 改为跳转到 `Dicts/Edit`
+  - `Dicts/Items/Create` 改为跳转到 `Dicts/Items/Edit`
+- 已保留并发校验与审计写入：
+  - `dict_type_create` / `dict_type_edit`
+  - `dict_item_create` / `dict_item_edit`
+- 已补 `Program.cs` 页面授权映射：
+  - `/Admin/Apps/Edit`
+  - `/Admin/Dicts/Edit`
+  - `/Admin/Dicts/Items/Edit`
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Edit.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Edit.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Create.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Items/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Items/Edit.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Items/Edit.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Dicts/Items/Create.cshtml.cs`
+  - `CodeReleasePlatform.Web/Program.cs`
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+
+### 待补充
+- 删除页目前仍独立存在（`Delete` 页面），与新增编辑分离策略不冲突，但删除交互形态未统一。
+
+### 风险
+- 旧 `Create` 页面保留为跳转兼容；若后续移除这些文件，需同步更新内部链接与文档。
+
+### 下一步
+1. 按同一规范迁移 `SqlPackages`（新增/编辑合并）。
+2. 迁移 `Starters`（新增/编辑合并）。
+3. 评估 `Installers` 是否保留生成页独立语义，或补统一编辑入口。

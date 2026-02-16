@@ -1,5 +1,7 @@
 ﻿using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Infrastructure.Paging;
 using CodeReleasePlatform.Web.Models;
+using CodeReleasePlatform.Web.Security;
 using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -68,16 +70,8 @@ public class IndexModel : PageModel
     /// </summary>
     public async Task OnGetAsync()
     {
-        if (PageNo <= 0)
-        {
-            PageNo = 1;
-        }
-
-        var allowedPageSizes = new[] { 20, 50, 100, 200 };
-        if (!allowedPageSizes.Contains(PageSize))
-        {
-            PageSize = 50;
-        }
+        PageNo = PagingHelper.NormalizePageNo(PageNo);
+        PageSize = PagingHelper.NormalizePageSize(PageSize);
 
         if (AppId.HasValue)
         {
@@ -110,11 +104,8 @@ public class IndexModel : PageModel
         }
 
         TotalCount = await query.CountAsync();
-        TotalPages = Math.Max(1, (int)Math.Ceiling(TotalCount / (double)PageSize));
-        if (PageNo > TotalPages)
-        {
-            PageNo = TotalPages;
-        }
+        TotalPages = PagingHelper.CalculateTotalPages(TotalCount, PageSize);
+        PageNo = PagingHelper.ClampPageNo(PageNo, TotalPages);
 
         Items = await query
             .OrderByDescending(x => x.r.Id)
@@ -139,6 +130,11 @@ public class IndexModel : PageModel
     /// </summary>
     public async Task<IActionResult> OnPostDeleteAsync(long id)
     {
+        if (!User.IsInRole(AppRoles.Admin) && !User.IsInRole(AppRoles.Software))
+        {
+            return Forbid();
+        }
+
         var release = await _db.RelReleases.FirstOrDefaultAsync(x => x.Id == id);
         if (release == null)
         {
@@ -201,3 +197,5 @@ public class IndexModel : PageModel
         return PhysicalFile(release.PackagePath, "application/octet-stream", downloadName);
     }
 }
+
+

@@ -1,12 +1,12 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - CodeReleasePlatform.Web</title>
-    <link rel="stylesheet" href="~/lib/tabler/tabler.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/lib/tabler/dist/css/tabler.min.css" />
     <link rel="stylesheet" href="~/CodeReleasePlatform.Web.styles.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     @await RenderSectionAsync("Styles", required: false)
 </head>
 <body class="@ViewData["BodyClass"]">
@@ -15,6 +15,11 @@
         {
             @RenderSection("Sidebar", required: false)
         }
+        else
+        {
+            <partial name="_Sidebar" />
+        }
+
         <header class="navbar navbar-expand-md d-print-none">
             @if (IsSectionDefined("Topbar"))
             {
@@ -23,24 +28,24 @@
             else
             {
                 <div class="container-fluid px-3 px-xxl-4">
-                    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar-menu" aria-controls="navbar-menu" aria-expanded="false" aria-label="Toggle navigation">
+                    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#sidebar-menu" aria-controls="sidebar-menu" aria-expanded="false" aria-label="Toggle sidebar">
                         <span class="navbar-toggler-icon"></span>
                     </button>
-                    <a class="navbar-brand" asp-area="" asp-page="/Index">CodeReleasePlatform.Web</a>
-                    <div class="collapse navbar-collapse" id="navbar-menu">
-                        <div class="navbar-nav">
-                            <a class="nav-link" asp-area="" asp-page="/Index">Home</a>
-                            <a class="nav-link" asp-area="" asp-page="/Privacy">Privacy</a>
-                        </div>
+                    <div class="navbar-brand navbar-brand-autodark pe-0 pe-md-3">Tabler UI</div>
+                    <div class="ms-auto d-flex align-items-center gap-2">
+                        <a class="btn btn-outline-secondary btn-sm" asp-page="/Index">Home</a>
+                        <a class="btn btn-outline-secondary btn-sm" asp-page="/Privacy">Privacy</a>
                     </div>
                 </div>
             }
         </header>
+
         <div class="page-wrapper">
             @if (IsSectionDefined("PageHeader"))
             {
                 @RenderSection("PageHeader", required: false)
             }
+
             <div class="page-body">
                 <div class="container-fluid px-3 px-xxl-4">
                     <main role="main">
@@ -48,11 +53,12 @@
                     </main>
                 </div>
             </div>
+
             <footer class="footer footer-transparent d-print-none">
                 <div class="container-fluid px-3 px-xxl-4">
                     <div class="row text-center align-items-center">
                         <div class="col-12 col-lg-auto">
-                            &copy; 2026 - CodeReleasePlatform.Web - <a asp-area="" asp-page="/Privacy">Privacy</a>
+                            &copy; 2026 - CodeReleasePlatform.Web - <a asp-page="/Privacy">Privacy</a>
                         </div>
                     </div>
                 </div>
@@ -61,9 +67,8 @@
     </div>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/tabler/tabler.min.js"></script>
+    <script src="~/lib/tabler/dist/js/tabler.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
-
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

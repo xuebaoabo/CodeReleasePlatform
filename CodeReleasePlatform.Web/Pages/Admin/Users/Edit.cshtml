@@ -1,0 +1,72 @@
+@page "/Admin/Users/Edit"
+@model CodeReleasePlatform.Web.Pages.Admin.Users.EditModel
+@using CodeReleasePlatform.Web.Security
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = Model.IsCreate ? "新增用户" : "编辑用户";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+    <h4 class="mb-0">@ViewData["Title"]</h4>
+    <a class="btn btn-outline-secondary btn-sm" href="/Admin/Users">返回列表</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="post" class="row g-3">
+            <input asp-for="Id" type="hidden" />
+
+            <div class="col-md-4">
+                <label class="form-label">账号</label>
+                @if (Model.IsCreate)
+                {
+                    <input asp-for="Input.Username" class="form-control" />
+                }
+                else
+                {
+                    <input asp-for="Input.Username" class="form-control" readonly />
+                }
+                <span asp-validation-for="Input.Username" class="text-danger"></span>
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label">显示名</label>
+                <input asp-for="Input.DisplayName" class="form-control" />
+                <span asp-validation-for="Input.DisplayName" class="text-danger"></span>
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label">角色</label>
+                <select asp-for="Input.RoleCode" class="form-select">
+                    <option value="@AppRoles.Software">软件部门</option>
+                    <option value="@AppRoles.Field">综合工程</option>
+                    <option value="@AppRoles.Admin">平台管理员</option>
+                </select>
+                <span asp-validation-for="Input.RoleCode" class="text-danger"></span>
+            </div>
+
+            <div class="col-md-4">
+                <label class="form-label">@(Model.IsCreate ? "初始密码" : "新密码（留空则不修改）")</label>
+                <input asp-for="Input.Password" class="form-control" type="password" autocomplete="new-password" />
+                <span asp-validation-for="Input.Password" class="text-danger"></span>
+            </div>
+
+            <div class="col-md-4 d-flex align-items-center">
+                <div class="form-check mt-4">
+                    <input asp-for="Input.IsEnabled" class="form-check-input" />
+                    <label asp-for="Input.IsEnabled" class="form-check-label">启用账号</label>
+                </div>
+                <span asp-validation-for="Input.IsEnabled" class="text-danger"></span>
+            </div>
+
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">保存</button>
+                <a class="btn btn-outline-secondary" href="/Admin/Users">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
