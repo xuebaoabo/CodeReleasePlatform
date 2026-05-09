@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Environments;
 
@@ -16,11 +18,16 @@ public class IndexModel : PageModel
 {
     private readonly ReleaseDbContext _db;
     private readonly AuditLogService _auditLog;
+    private readonly ILogger<IndexModel> _logger;
 
-    public IndexModel(ReleaseDbContext db, AuditLogService auditLog)
+    /// <summary>
+    /// 初始化环境管理列表页面模型依赖。
+    /// </summary>
+    public IndexModel(ReleaseDbContext db, AuditLogService auditLog, ILogger<IndexModel> logger)
     {
         _db = db;
         _auditLog = auditLog;
+        _logger = logger;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -147,6 +154,48 @@ public class IndexModel : PageModel
     }
 
     /// <summary>
+    /// 永久删除指定环境及其部署记录。
+    /// </summary>
+    public async Task<IActionResult> OnPostDeleteAsync(long id)
+    {
+        var env = await _db.RelEnvironments.FirstOrDefaultAsync(x => x.Id == id);
+        if (env == null)
+        {
+            return RedirectToPage(new { AppId, EnvScope, ShowDisabled, PageNo, PageSize });
+        }
+
+        var deployments = await _db.RelDeployments
+            .Where(x => x.EnvId == env.Id)
+            .ToListAsync();
+        foreach (var deployment in deployments)
+        {
+            TryStopDeploymentProcess(deployment);
+        }
+
+        var detail = new
+        {
+            envKey = env.EnvKey,
+            name = env.Name,
+            appId = env.AppId,
+            envScope = env.EnvScope,
+            deploymentCount = deployments.Count
+        };
+
+        _db.RelDeployments.RemoveRange(deployments);
+        _db.RelEnvironments.Remove(env);
+        await _db.SaveChangesAsync();
+
+        await _auditLog.WriteAsync(
+            action: "environment_delete",
+            targetType: "environment",
+            targetId: env.Id,
+            httpContext: HttpContext,
+            detail: detail);
+
+        return RedirectToPage(new { AppId, EnvScope, ShowDisabled, PageNo, PageSize });
+    }
+
+    /// <summary>
     /// 加载应用与作用域筛选下拉。
     /// </summary>
     private async Task LoadFiltersAsync()
@@ -164,6 +213,28 @@ public class IndexModel : PageModel
             new { Value = (int)EnvironmentScope.Backend, Text = "后端" }
         };
         ScopeOptions = new SelectList(scopes, "Value", "Text", EnvScope);
+    }
+
+    /// <summary>
+    /// 删除环境前尽量停止部署进程，失败只记录日志不阻断删除。
+    /// </summary>
+    private void TryStopDeploymentProcess(RelDeployment deployment)
+    {
+        if (!deployment.ProcessId.HasValue)
+        {
+            return;
+        }
+
+        try
+        {
+            var process = Process.GetProcessById(deployment.ProcessId.Value);
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(5000);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "删除环境时停止部署进程失败：DeploymentId={DeploymentId}, ProcessId={ProcessId}", deployment.Id, deployment.ProcessId);
+        }
     }
 }
 

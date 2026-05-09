@@ -134,7 +134,7 @@ public partial class ReleaseDbContext : DbContext
 
             entity.ToTable("rel_environment");
 
-            entity.HasIndex(e => e.EnvKey, "ux_rel_env_key").IsUnique();
+            entity.HasIndex(e => new { e.AppId, e.EnvScope, e.EnvKey }, "ux_rel_env_app_scope_key").IsUnique();
 
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.BaseUrl)

@@ -4,6 +4,8 @@ using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using System.Diagnostics;
 using System.IO;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Deployments;
@@ -17,16 +19,18 @@ public class IndexModel : PageModel
     private readonly ReleaseDbContext _db;
     private readonly DeploymentService _deploymentService;
     private readonly AuditLogService _auditLog;
+    private readonly ILogger<IndexModel> _logger;
     private const string BackendStartCommandMessage = "当前平台后端部署统一使用 exe 启动，请填写发布包中的 exe 文件名，例如 Api.exe。";
 
     /// <summary>
     /// 初始化部署管理首页模型依赖。
     /// </summary>
-    public IndexModel(ReleaseDbContext db, DeploymentService deploymentService, AuditLogService auditLog)
+    public IndexModel(ReleaseDbContext db, DeploymentService deploymentService, AuditLogService auditLog, ILogger<IndexModel> logger)
     {
         _db = db;
         _deploymentService = deploymentService;
         _auditLog = auditLog;
+        _logger = logger;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -147,7 +151,7 @@ public class IndexModel : PageModel
         }
 
         var envs = await _db.RelEnvironments
-            .Where(x => x.AppId == RunAppId && x.IsEnabled)
+            .Where(x => x.AppId == RunAppId)
             .ToListAsync();
 
         if (envs.Count == 0)
@@ -155,18 +159,25 @@ public class IndexModel : PageModel
             return RedirectToIndex();
         }
 
-        foreach (var env in envs)
+        var envIds = envs.Select(x => x.Id).ToList();
+        var deployments = await _db.RelDeployments
+            .Where(x => envIds.Contains(x.EnvId))
+            .ToListAsync();
+
+        foreach (var deployment in deployments)
         {
-            env.IsEnabled = false;
+            TryStopDeploymentProcess(deployment);
         }
 
+        _db.RelDeployments.RemoveRange(deployments);
+        _db.RelEnvironments.RemoveRange(envs);
         await _db.SaveChangesAsync();
         await _auditLog.WriteAsync(
-            action: "environment_batch_disable",
+            action: "environment_batch_delete",
             targetType: "app",
             targetId: RunAppId,
             httpContext: HttpContext,
-            detail: new { envCount = envs.Count });
+            detail: new { envCount = envs.Count, deploymentCount = deployments.Count });
         return RedirectToIndex();
     }
 
@@ -632,7 +643,7 @@ public class IndexModel : PageModel
 
 
     /// <summary>
-    /// 停用指定环境。
+    /// 永久删除指定环境及其部署记录。
     /// </summary>
     public async Task<IActionResult> OnPostDeleteEnvAsync()
     {
@@ -647,17 +658,57 @@ public class IndexModel : PageModel
             return RedirectToIndex();
         }
 
-        env.IsEnabled = false;
+        var deployments = await _db.RelDeployments
+            .Where(x => x.EnvId == env.Id)
+            .ToListAsync();
+        foreach (var deployment in deployments)
+        {
+            TryStopDeploymentProcess(deployment);
+        }
+
+        var detail = new
+        {
+            envKey = env.EnvKey,
+            name = env.Name,
+            appId = env.AppId,
+            envScope = env.EnvScope,
+            deploymentCount = deployments.Count
+        };
+
+        _db.RelDeployments.RemoveRange(deployments);
+        _db.RelEnvironments.Remove(env);
         await _db.SaveChangesAsync();
 
         await _auditLog.WriteAsync(
-            action: "environment_disable",
+            action: "environment_delete",
             targetType: "environment",
             targetId: env.Id,
             httpContext: HttpContext,
-            detail: new { env.EnvKey, env.Name });
+            detail: detail);
 
         return RedirectToIndex();
+    }
+
+    /// <summary>
+    /// 删除环境前尽量停止部署进程，失败只记录日志不阻断删除。
+    /// </summary>
+    private void TryStopDeploymentProcess(RelDeployment deployment)
+    {
+        if (!deployment.ProcessId.HasValue)
+        {
+            return;
+        }
+
+        try
+        {
+            var process = Process.GetProcessById(deployment.ProcessId.Value);
+            process.Kill(entireProcessTree: true);
+            process.WaitForExit(5000);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "删除环境时停止部署进程失败：DeploymentId={DeploymentId}, ProcessId={ProcessId}", deployment.Id, deployment.ProcessId);
+        }
     }
 
 

@@ -1452,3 +1452,39 @@ ON rel_sql_package(version, edition);
 ### 下一步
 - 用户测试后，再决定是否做“自动扫描 exe 并填充启动命令”。
 - 根据实际部署日志继续优化启动失败提示。
+
+---
+
+## 阶段盘点（2026-05-09，环境删除改为真删除）
+
+### 已完成
+- 部署管理页“删除环境”从停用改为真删除。
+- 删除环境时同步删除该环境下的部署记录。
+- 删除前尝试停止有 `ProcessId` 的部署进程，停止失败只记录日志不阻断删除。
+- 应用环境批量删除从停用改为真删除，并同步删除相关部署记录。
+- 环境管理页保留启用/停用，并新增真删除按钮。
+- 环境唯一性规则调整为 `app_id + env_scope + env_key`。
+- 新增数据库唯一索引修复脚本：`Docs/sql/20260509_fix_rel_environment_unique_index.sql`。
+- 已完成编译校验：`dotnet build CodeReleasePlatform.sln` 通过（0 warning，0 error）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Environments/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Environments/Index.cshtml`
+  - `CodeReleasePlatform.Web/Data/ReleaseDbContext.cs`
+  - `Docs/sql/20260509_fix_rel_environment_unique_index.sql`
+  - `Docs/phase-status.md`
+
+### 待补充
+- 需要在目标数据库执行新增 SQL 脚本。
+- 如果目标库存在重复 `app_id + env_scope + env_key` 数据，需要人工处理后再建唯一索引。
+
+### 风险
+- 真删除会删除 `rel_deployment` 部署记录，历史部署记录不再保留。
+- 物理部署目录不会删除，需要用户自行清理磁盘。
+- 如果数据库仍保留旧 `ux_rel_env_key`，不同应用的 `backend/frontend` 环境键仍会冲突。
+
+### 下一步
+- 执行 SQL 脚本。
+- 测试删除环境后重新创建 `backend/frontend`。
+- 测试不同应用都创建 `backend/frontend` 是否正常。

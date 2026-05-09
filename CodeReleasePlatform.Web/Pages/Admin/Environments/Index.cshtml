@@ -64,7 +64,7 @@
                     <th>基础 URL</th>
                     <th>部署根目录</th>
                     <th>状态</th>
-                    <th style="width:220px;">操作</th>
+                    <th style="width:300px;">操作</th>
                 </tr>
             </thead>
             <tbody>
@@ -107,7 +107,7 @@
                                 }
                             </td>
                             <td>
-                                <div class="d-flex gap-2">
+                                <div class="d-flex flex-wrap gap-2">
                                     <a class="btn btn-outline-secondary btn-sm" href="/Admin/Environments/Edit?id=@r.Id">编辑</a>
                                     @if (r.IsEnabled)
                                     {
@@ -131,6 +131,15 @@
                                             <button type="submit" class="btn btn-outline-primary btn-sm">启用</button>
                                         </form>
                                     }
+                                    <form method="post" asp-page-handler="Delete" asp-route-id="@r.Id"
+                                          onsubmit="return confirm('确认永久删除该环境？该环境下的部署记录也会删除，但不会删除物理部署目录。');">
+                                        <input type="hidden" name="AppId" value="@Model.AppId" />
+                                        <input type="hidden" name="EnvScope" value="@Model.EnvScope" />
+                                        <input type="hidden" name="ShowDisabled" value="@Model.ShowDisabled" />
+                                        <input type="hidden" name="PageNo" value="@Model.PageNo" />
+                                        <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">删除</button>
+                                    </form>
                                 </div>
                             </td>
                         </tr>

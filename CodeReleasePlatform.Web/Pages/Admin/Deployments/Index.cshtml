@@ -82,7 +82,7 @@
                                                 <button class="btn btn-outline-primary btn-sm" type="submit">运行整个应用</button>
                                             </form>
                                             <form method="post" asp-page-handler="DeleteAppEnvs"
-                                                  onsubmit="return confirm('确认删除该应用的所有环境？历史部署记录将保留。');">
+                                                  onsubmit="return confirm('确认永久删除该应用的所有环境？相关部署记录也会删除，但不会删除物理部署目录。');">
                                                 <input type="hidden" name="RunAppId" value="@app.AppId" />
                                                 <button class="btn btn-outline-danger btn-sm" type="submit">删除应用环境</button>
                                             </form>
@@ -200,10 +200,10 @@
                                         </form>
                                     }
                                 </div>
-                                @if (card.HasDeployment && card.EnvId.HasValue)
+                                @if (card.EnvId.HasValue)
                                 {
                                     <form method="post" asp-page-handler="DeleteEnv" class="mt-2"
-                                          onsubmit="return confirm('确认删除该环境？历史部署记录将保留。');">
+                                          onsubmit="return confirm('确认永久删除该环境？该环境下的部署记录也会删除，但不会删除物理部署目录。');">
                                         <input type="hidden" name="AppId" value="@Model.AppId" />
                                         <input type="hidden" name="DeleteEnvId" value="@card.EnvId" />
                                         <button class="btn btn-outline-danger btn-sm" type="submit">删除环境</button>
