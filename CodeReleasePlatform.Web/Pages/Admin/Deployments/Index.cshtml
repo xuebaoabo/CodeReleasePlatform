@@ -228,7 +228,6 @@
                             </label>
                             <span class="text-muted small">间隔 3000ms</span>
                             <button class="btn btn-outline-primary btn-sm" id="backend-console-refresh-now" type="button">立即刷新</button>
-                            <span class="text-muted small" id="backend-console-status">自动刷新中...</span>
                         </div>
                     </div>
                     <div class="card-body">
@@ -260,7 +259,6 @@
             const stderrElement = document.getElementById('backend-console-stderr');
             const autoRefreshElement = document.getElementById('backend-console-auto-refresh');
             const refreshButton = document.getElementById('backend-console-refresh-now');
-            const statusElement = document.getElementById('backend-console-status');
             const refreshIntervalMs = 3000;
             let timerId = null;
             let isLoading = false;
@@ -295,7 +293,6 @@
                 }
 
                 isLoading = true;
-                statusElement.textContent = autoRefreshElement.checked ? '自动刷新中...' : '正在刷新...';
                 try {
                     const response = await fetch(`/Admin/Deployments?handler=BackendConsoleLog&deploymentId=${encodeURIComponent(deploymentId)}`, {
                         headers: { 'Accept': 'application/json' },
@@ -307,17 +304,12 @@
 
                     const result = await response.json();
                     if (!result.success) {
-                        statusElement.textContent = `刷新失败：${result.message || '未知错误'}`;
                         return;
                     }
 
                     updateLogText(stdoutElement, result.stdout);
                     updateLogText(stderrElement, result.stderr);
-                    statusElement.textContent = autoRefreshElement.checked
-                        ? `已刷新：${result.refreshedAt}，自动刷新中...`
-                        : `已刷新：${result.refreshedAt}`;
-                } catch (error) {
-                    statusElement.textContent = `刷新失败：${error.message || error}`;
+                } catch {
                 } finally {
                     isLoading = false;
                 }
@@ -325,14 +317,12 @@
 
             autoRefreshElement.addEventListener('change', () => {
                 if (autoRefreshElement.checked) {
-                    statusElement.textContent = '自动刷新中...';
                     refreshLog();
                     startAutoRefresh();
                     return;
                 }
 
                 stopAutoRefresh();
-                statusElement.textContent = '自动刷新已暂停';
             });
 
             refreshButton.addEventListener('click', refreshLog);
