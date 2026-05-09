@@ -81,6 +81,7 @@
                                 <td>@a.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")</td>
                                 <td class="text-end">
                                     <div class="d-inline-flex gap-2">
+                                        <a class="btn btn-outline-success btn-sm" href="/Admin/Deployments?AppId=@a.Id">部署</a>
                                         <a class="btn btn-outline-primary btn-sm" href="/Admin/Apps/Edit?id=@a.Id">编辑</a>
                                         <a class="btn btn-outline-warning btn-sm" href="/Admin/Apps/Delete?id=@a.Id" onclick="return confirm('确认停用该应用？');">停用</a>
                                     </div>

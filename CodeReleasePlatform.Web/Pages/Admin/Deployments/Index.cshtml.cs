@@ -8,9 +8,9 @@ using System.IO;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Deployments;
 
-// 部署管理首页：展示已部署环境卡片。
+// 部署管理首页：展示启用应用与前后端部署入口。
 /// <summary>
-/// 部署管理首页模型，负责环境列表展示与运行控制。
+/// 部署管理首页模型，负责应用部署概览、前后端卡片展示与运行控制。
 /// </summary>
 public class IndexModel : PageModel
 {
@@ -34,25 +34,8 @@ public class IndexModel : PageModel
     public string? AppTitle { get; set; }
 
     public List<AppCard> Apps { get; set; } = new();
-    public List<EnvironmentCard> Environments { get; set; } = new();
-
-    /// <summary>
-    /// 环境卡片视图模型。
-    /// </summary>
-    public class EnvironmentCard
-    {
-        public long EnvId { get; set; }
-        public string EnvKey { get; set; } = "";
-        public string EnvName { get; set; } = "";
-        public string? BaseUrl { get; set; }
-        public string? DeployRoot { get; set; }
-        public string? LastVersion { get; set; }
-        public long? LastDeploymentId { get; set; }
-        public int LastStatus { get; set; }
-        public int EnvScope { get; set; }
-        public string ScopeBadge { get; set; } = "";
-        public string StatusBadge { get; set; } = "";
-    }
+    public DeploymentAreaCard? BackendCard { get; set; }
+    public DeploymentAreaCard? FrontendCard { get; set; }
 
     /// <summary>
     /// 应用卡片视图模型。
@@ -72,6 +55,30 @@ public class IndexModel : PageModel
         public string BackendStatusBadge { get; set; } = "";
     }
 
+    /// <summary>
+    /// 应用详情页的前端或后端部署卡片视图模型。
+    /// </summary>
+    public class DeploymentAreaCard
+    {
+        public long AppId { get; set; }
+        public int PackageType { get; set; }
+        public int EnvScope { get; set; }
+        public string Title { get; set; } = "";
+        public string DeployButtonText { get; set; } = "";
+        public long? EnvId { get; set; }
+        public string? EnvKey { get; set; }
+        public string? EnvName { get; set; }
+        public string? DeployRoot { get; set; }
+        public string? BaseUrl { get; set; }
+        public string? PublicUrl { get; set; }
+        public string? LastVersion { get; set; }
+        public string? LastDeployPath { get; set; }
+        public long? LastDeploymentId { get; set; }
+        public int? LastStatus { get; set; }
+        public string StatusBadge { get; set; } = "";
+        public bool HasDeployment => LastDeploymentId.HasValue;
+    }
+
     [BindProperty]
     public long StopDeploymentId { get; set; }
 
@@ -87,7 +94,7 @@ public class IndexModel : PageModel
     [BindProperty]
     public long DeleteEnvId { get; set; }
 
-    // 加载已部署环境列表。
+    // 加载应用列表或指定应用的前后端部署卡片。
     /// <summary>
     /// 加载部署管理首页数据。
     /// </summary>
@@ -101,63 +108,10 @@ public class IndexModel : PageModel
 
         var app = await _db.RelApps.AsNoTracking().FirstOrDefaultAsync(x => x.Id == AppId.Value);
         AppTitle = app == null ? null : $"{app.AppKey} - {app.Name}";
-
-        var envQuery = _db.RelEnvironments
-            .AsNoTracking()
-            .Where(e => e.IsEnabled && e.RelDeployments.Any() && e.AppId == AppId.Value);
-
-        var envs = await envQuery
-            .Select(e => new EnvironmentCard
-            {
-                EnvId = e.Id,
-                EnvKey = e.EnvKey,
-                EnvName = e.Name,
-                BaseUrl = e.BaseUrl,
-                DeployRoot = e.DeployRoot,
-                EnvScope = e.EnvScope
-            })
-            .ToListAsync();
-
-        var envIds = envs.Select(e => e.EnvId).ToList();
-        if (envIds.Count == 0)
+        if (app != null)
         {
-            Environments = envs;
-            return;
+            await LoadDeploymentTargetCardsAsync(app);
         }
-
-        // 先取各环境最新部署 ID，再取详情，避免最新记录缺失。
-        var latestIds = await _db.RelDeployments
-            .AsNoTracking()
-            .Where(d => envIds.Contains(d.EnvId))
-            .GroupBy(d => d.EnvId)
-            .Select(g => new { EnvId = g.Key, DeploymentId = g.Max(x => x.Id) })
-            .ToListAsync();
-
-        var idList = latestIds.Select(x => x.DeploymentId).ToList();
-        var latestDeployments = await _db.RelDeployments
-            .AsNoTracking()
-            .Where(d => idList.Contains(d.Id))
-            .Select(d => new { d.Id, d.EnvId, d.Status, d.Release.Version })
-            .ToListAsync();
-
-        var latest = latestDeployments.ToDictionary(
-            x => x.EnvId,
-            x => (x.Status, x.Version, x.Id));
-
-        foreach (var env in envs)
-        {
-            if (latest.TryGetValue(env.EnvId, out var info))
-            {
-                env.LastVersion = info.Version;
-                env.LastDeploymentId = info.Id;
-                env.LastStatus = info.Status;
-                env.StatusBadge = BuildStatusBadge(info.Status);
-            }
-
-            env.ScopeBadge = BuildScopeBadge(env.EnvScope);
-        }
-
-        Environments = envs;
     }
 
     // 手动停止运行中部署。
@@ -265,13 +219,15 @@ public class IndexModel : PageModel
     {
         var apps = await _db.RelApps
             .AsNoTracking()
-            .Where(a => a.RelReleases.Any(r => r.RelDeployments.Any(d => d.Env.IsEnabled)))
+            .Where(a => a.IsEnabled)
             .OrderBy(a => a.AppKey)
             .Select(a => new AppCard
             {
                 AppId = a.Id,
                 AppKey = a.AppKey,
-                AppName = a.Name
+                AppName = a.Name,
+                FrontendStatusBadge = BuildUndeployedBadge(),
+                BackendStatusBadge = BuildUndeployedBadge()
             })
             .ToListAsync();
 
@@ -331,6 +287,126 @@ public class IndexModel : PageModel
         }
 
         Apps = apps;
+    }
+
+    /// <summary>
+    /// 加载指定应用的前端和后端部署详情卡片。
+    /// </summary>
+    private async Task LoadDeploymentTargetCardsAsync(RelApp app)
+    {
+        BackendCard = new DeploymentAreaCard
+        {
+            AppId = app.Id,
+            PackageType = (int)ReleasePackageType.Backend,
+            EnvScope = (int)EnvironmentScope.Backend,
+            Title = "后端服务",
+            DeployButtonText = "部署后端版本",
+            StatusBadge = BuildUndeployedBadge()
+        };
+        FrontendCard = new DeploymentAreaCard
+        {
+            AppId = app.Id,
+            PackageType = (int)ReleasePackageType.Frontend,
+            EnvScope = (int)EnvironmentScope.Frontend,
+            Title = "前端站点",
+            DeployButtonText = "部署前端版本",
+            StatusBadge = BuildUndeployedBadge()
+        };
+
+        var cards = new Dictionary<int, DeploymentAreaCard>
+        {
+            [BackendCard.EnvScope] = BackendCard,
+            [FrontendCard.EnvScope] = FrontendCard
+        };
+
+        var envs = await _db.RelEnvironments
+            .AsNoTracking()
+            .Where(e => e.AppId == app.Id
+                && e.IsEnabled
+                && (e.EnvScope == (int)EnvironmentScope.Backend || e.EnvScope == (int)EnvironmentScope.Frontend))
+            .OrderByDescending(e => e.Id)
+            .Select(e => new
+            {
+                e.Id,
+                e.EnvKey,
+                e.Name,
+                e.EnvScope,
+                e.DeployRoot,
+                e.BaseUrl
+            })
+            .ToListAsync();
+
+        foreach (var env in envs)
+        {
+            if (!cards.TryGetValue(env.EnvScope, out var card) || card.EnvId.HasValue)
+            {
+                continue;
+            }
+
+            card.EnvId = env.Id;
+            card.EnvKey = env.EnvKey;
+            card.EnvName = env.Name;
+            card.DeployRoot = env.DeployRoot;
+            card.BaseUrl = env.BaseUrl;
+        }
+
+        var latestIds = await _db.RelDeployments
+            .AsNoTracking()
+            .Include(d => d.Release)
+            .Include(d => d.Env)
+            .Where(d => d.Release.AppId == app.Id
+                && d.Env.IsEnabled
+                && (d.Env.EnvScope == (int)EnvironmentScope.Backend || d.Env.EnvScope == (int)EnvironmentScope.Frontend))
+            .GroupBy(d => d.Env.EnvScope)
+            .Select(g => new { EnvScope = g.Key, DeploymentId = g.Max(x => x.Id) })
+            .ToListAsync();
+
+        var idList = latestIds.Select(x => x.DeploymentId).ToList();
+        if (idList.Count == 0)
+        {
+            return;
+        }
+
+        var latestDeployments = await _db.RelDeployments
+            .AsNoTracking()
+            .Include(d => d.Release)
+            .Include(d => d.Env)
+            .Where(d => idList.Contains(d.Id))
+            .Select(d => new
+            {
+                d.Id,
+                d.Status,
+                d.DeployPath,
+                d.PublicUrl,
+                d.Release.Version,
+                d.Env.EnvScope,
+                d.EnvId,
+                d.Env.EnvKey,
+                EnvName = d.Env.Name,
+                d.Env.DeployRoot,
+                d.Env.BaseUrl
+            })
+            .ToListAsync();
+
+        foreach (var deployment in latestDeployments)
+        {
+            if (!cards.TryGetValue(deployment.EnvScope, out var card))
+            {
+                continue;
+            }
+
+            card.EnvId = deployment.EnvId;
+            card.EnvKey = deployment.EnvKey;
+            card.EnvName = deployment.EnvName;
+            card.DeployRoot = deployment.DeployRoot;
+            card.BaseUrl = deployment.BaseUrl;
+            card.PublicUrl = deployment.PublicUrl;
+            card.LastVersion = deployment.Version;
+            card.LastDeployPath = deployment.DeployPath;
+            card.LastDeploymentId = deployment.Id;
+            card.LastStatus = deployment.Status;
+            card.StatusBadge = BuildStatusBadge(deployment.Status);
+        }
     }
 
     // 手动启动最新部署版本。
@@ -533,15 +609,12 @@ public class IndexModel : PageModel
         };
     }
 
-    // 生成环境作用域徽章。
     /// <summary>
-    /// 根据环境作用域生成徽章 HTML。
+    /// 生成未部署状态徽章 HTML。
     /// </summary>
-    private static string BuildScopeBadge(int scope)
+    private static string BuildUndeployedBadge()
     {
-        return scope == (int)EnvironmentScope.Frontend
-            ? "<span class=\"badge bg-info\">前端</span>"
-            : "<span class=\"badge bg-dark\">后端</span>";
+        return "<span class=\"badge bg-secondary\">未部署</span>";
     }
 }
 

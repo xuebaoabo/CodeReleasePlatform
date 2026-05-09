@@ -37,17 +37,26 @@ public class DeployModel : PageModel
     public long? EnvId { get; set; }
 
     [BindProperty(SupportsGet = true)]
+    public int? PackageType { get; set; }
+
+    [BindProperty(SupportsGet = true)]
     public bool Edit { get; set; }
 
     public SelectList AppOptions { get; set; } = default!;
     public SelectList ReleaseOptions { get; set; } = default!;
     public SelectList EnvOptions { get; set; } = default!;
+    public SelectList PackageTypeOptions { get; set; } = default!;
     public string? ResultMessage { get; set; }
+    public string? CurrentAppDisplay { get; set; }
 
     [BindProperty]
     public long CurrentDeploymentId { get; set; }
 
     public bool IsEdit => Edit || (EnvId.HasValue && !AppId.HasValue);
+    public bool IsFrontendDeploy => NormalizePackageType(PackageType) == (int)ReleasePackageType.Frontend;
+    public bool IsBackendDeploy => NormalizePackageType(PackageType) == (int)ReleasePackageType.Backend;
+    public string PageTitle => IsEdit ? "编辑部署环境" : PackageTypeName(NormalizePackageType(PackageType), "新增部署");
+    public string CurrentPackageTypeText => PackageTypeName(NormalizePackageType(PackageType), "未选择部署类型");
 
     /// <summary>
     /// 部署提交表单输入模型。
@@ -148,6 +157,13 @@ public class DeployModel : PageModel
         if (release.PackageType == (int)ReleasePackageType.Database)
         {
             ModelState.AddModelError("Input.ReleaseId", "暂不支持数据库包部署。");
+            return Page();
+        }
+
+        var selectedPackageType = NormalizePackageType(PackageType);
+        if (selectedPackageType.HasValue && release.PackageType != selectedPackageType.Value)
+        {
+            ModelState.AddModelError("Input.ReleaseId", "所选版本与当前部署类型不一致。");
             return Page();
         }
 
@@ -269,6 +285,24 @@ public class DeployModel : PageModel
             await HydrateExistingAsync();
         }
 
+        var selectedPackageType = NormalizePackageType(PackageType);
+        if (!selectedPackageType.HasValue && Input.ReleaseId > 0)
+        {
+            var releasePackageType = await _db.RelReleases
+                .AsNoTracking()
+                .Where(r => r.Id == Input.ReleaseId)
+                .Select(r => (int?)r.PackageType)
+                .FirstOrDefaultAsync();
+            selectedPackageType = NormalizePackageType(releasePackageType);
+        }
+
+        if (selectedPackageType.HasValue)
+        {
+            PackageType = selectedPackageType.Value;
+        }
+
+        PackageTypeOptions = new SelectList(BuildPackageTypeOptions(), "Value", "Text", selectedPackageType);
+
         var apps = await _db.RelApps
             .AsNoTracking()
             .OrderBy(x => x.AppKey)
@@ -276,6 +310,9 @@ public class DeployModel : PageModel
             .ToListAsync();
         var selectedAppId = AppId ?? (Input.AppId > 0 ? Input.AppId : (long?)null);
         AppOptions = new SelectList(apps, "Id", "Display", selectedAppId);
+        CurrentAppDisplay = selectedAppId.HasValue
+            ? apps.FirstOrDefault(x => x.Id == selectedAppId.Value)?.Display
+            : null;
 
         if (selectedAppId.HasValue)
         {
@@ -285,17 +322,32 @@ public class DeployModel : PageModel
         var appId = Input.AppId;
         if (appId > 0)
         {
-            var releases = await _db.RelReleases
+            var releaseQuery = _db.RelReleases
                 .AsNoTracking()
                 .Where(r => r.AppId == appId
-                    && r.PackageType != (int)ReleasePackageType.Database)
+                    && !r.IsDeleted
+                    && r.PackageType != (int)ReleasePackageType.Database);
+            if (selectedPackageType.HasValue)
+            {
+                releaseQuery = releaseQuery.Where(r => r.PackageType == selectedPackageType.Value);
+            }
+
+            var releaseRows = await releaseQuery
                 .OrderByDescending(r => r.Id)
                 .Select(r => new
                 {
                     r.Id,
-                    Display = r.Version + " (" + ((ReleasePackageType)r.PackageType).ToString() + ")"
+                    r.Version,
+                    r.PackageType
                 })
                 .ToListAsync();
+            var releases = releaseRows
+                .Select(r => new
+                {
+                    r.Id,
+                    Display = r.Version + " (" + PackageTypeName(r.PackageType, "未知类型") + ")"
+                })
+                .ToList();
             ReleaseOptions = new SelectList(releases, "Id", "Display", Input.ReleaseId);
         }
         else
@@ -432,6 +484,9 @@ public class DeployModel : PageModel
         Input.BaseUrl = env.BaseUrl;
         Input.DeployRoot = env.DeployRoot;
         Input.StartCommand = env.StartCommand;
+        PackageType = env.EnvScope == (int)EnvironmentScope.Frontend
+            ? (int)ReleasePackageType.Frontend
+            : (int)ReleasePackageType.Backend;
 
         var last = await _db.RelDeployments
             .AsNoTracking()
@@ -657,6 +712,12 @@ public class DeployModel : PageModel
     /// </summary>
     private async Task<int?> ResolveEnvScopeAsync()
     {
+        var selectedPackageType = NormalizePackageType(PackageType);
+        if (selectedPackageType.HasValue)
+        {
+            return ResolveEnvScope(selectedPackageType.Value);
+        }
+
         if (Input.ReleaseId <= 0)
         {
             return null;
@@ -674,6 +735,41 @@ public class DeployModel : PageModel
         }
 
         return ResolveEnvScope(release);
+    }
+
+    /// <summary>
+    /// 归一化部署包类型，只接受前端包和后端包。
+    /// </summary>
+    private static int? NormalizePackageType(int? packageType)
+    {
+        return packageType == (int)ReleasePackageType.Frontend || packageType == (int)ReleasePackageType.Backend
+            ? packageType
+            : null;
+    }
+
+    /// <summary>
+    /// 构建部署类型下拉选项。
+    /// </summary>
+    private static IEnumerable<SelectListItem> BuildPackageTypeOptions()
+    {
+        return new[]
+        {
+            new SelectListItem { Text = "前端包", Value = ((int)ReleasePackageType.Frontend).ToString() },
+            new SelectListItem { Text = "后端包", Value = ((int)ReleasePackageType.Backend).ToString() }
+        };
+    }
+
+    /// <summary>
+    /// 返回部署包类型的中文名称。
+    /// </summary>
+    private static string PackageTypeName(int? packageType, string fallback)
+    {
+        return packageType switch
+        {
+            (int)ReleasePackageType.Frontend => "前端部署",
+            (int)ReleasePackageType.Backend => "后端部署",
+            _ => fallback
+        };
     }
 
     /// <summary>

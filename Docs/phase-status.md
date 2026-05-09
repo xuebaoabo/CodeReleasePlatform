@@ -1360,3 +1360,31 @@ ON rel_sql_package(version, edition);
 3. 在平台 `/Admin/Starters` 上传 `StartProgram.runtime.zip` 或 Release 版启动器 zip。
 4. 选择前端包、后端包、启动器包生成安装器，并在测试机执行完整安装。
 5. 用含 SQL Server 的安装器做真实安装、端口启用、建库和初始化脚本验证。
+
+---
+
+## 阶段盘点（2026-05-09，部署页面流程简化）
+
+### 已完成
+- `/Admin/Apps` 应用列表操作列新增“部署”按钮，跳转到 `/Admin/Deployments?AppId={应用ID}`，保留原有编辑与停用入口。
+- `/Admin/Deployments` 无 `AppId` 时改为展示所有启用应用卡片，未部署的前端/后端显示“未部署”。
+- `/Admin/Deployments?AppId=xxx` 改为固定展示“后端服务”和“前端站点”两张主卡片，显示当前版本、状态、部署根目录、最近部署路径、基础 URL 和访问地址。
+- 前端/后端卡片新增明确部署入口：`PackageType=1` 进入前端部署，`PackageType=2` 进入后端部署；已有部署记录时保留启动、停止、日志、回滚与删除环境操作。
+- `/Admin/Deployments/Deploy` 支持从 query 接收 `AppId` 与 `PackageType`，按部署类型筛选版本和环境，并按前端/后端隐藏无关字段；前端 nginx.conf 收纳到“高级配置：nginx.conf”。
+- 已完成编译校验：`dotnet build CodeReleasePlatform.sln` 通过（0 warning，0 error）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Apps/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
+  - `Docs/phase-status.md`
+
+### 待补充
+- 本次未做运行状态真实性刷新、健康检查、启动顺序优化，这些留到后续测试后再决定。
+
+### 风险
+- 本次主要是页面流程调整，底层部署启动逻辑未大改，需要用户手动测试验证。
+
+### 下一步
+1. 用户测试部署流程后，再根据实际问题处理状态刷新、日志展示、启动顺序等。
