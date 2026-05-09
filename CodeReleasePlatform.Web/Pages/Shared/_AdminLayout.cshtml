@@ -13,11 +13,12 @@
     var isInstallers = path.StartsWith("/admin/installers");
     var isStarters = path.StartsWith("/admin/starters");
     var isSqlPackages = path.StartsWith("/admin/sqlpackages");
+    var isNginxInstances = path.StartsWith("/admin/nginxinstances");
     var isInstallerRuntime = path.StartsWith("/admin/installerruntime");
     var isAuditLogs = path.StartsWith("/admin/auditlogs");
     var isSystemCheck = path.StartsWith("/admin/systemcheck");
     var isUsers = path.StartsWith("/admin/users");
-    var isBusinessOpen = isApps || isDicts || isEnvironments || isDeployments || isReleases || isDownloads || isInstallers || isStarters || isSqlPackages || isInstallerRuntime || isAuditLogs || isSystemCheck || isUsers;
+    var isBusinessOpen = isApps || isDicts || isEnvironments || isDeployments || isReleases || isDownloads || isInstallers || isStarters || isSqlPackages || isNginxInstances || isInstallerRuntime || isAuditLogs || isSystemCheck || isUsers;
 
     var isAdminRole = User.IsInRole(AppRoles.Admin);
     var isSoftwareRole = User.IsInRole(AppRoles.Software);
@@ -100,6 +101,9 @@
                                     </li>
                                     <li class="nav-item">
                                         <a class="nav-link @(isSqlPackages ? "active" : "")" href="/Admin/SqlPackages">SQL 安装包</a>
+                                    </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isNginxInstances ? "active" : "")" href="/Admin/NginxInstances">NGINX 管理</a>
                                     </li>
                                     <li class="nav-item">
                                         <a class="nav-link @(isInstallers ? "active" : "")" href="/Admin/Installers">安装器包</a>

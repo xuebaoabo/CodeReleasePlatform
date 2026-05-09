@@ -1778,3 +1778,39 @@ ON rel_sql_package(version, edition);
 ### 关键文件
 - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
 - `Docs/phase-status.md`
+
+---
+
+## 阶段盘点（2026-05-09，系统级 NGINX 管理模块）
+
+### 已完成
+- 新增 `rel_nginx_instance` 幂等建表脚本，包含启用、默认、软删除和 rowversion 字段。
+- 新增 `RelNginxInstance` 模型与 `ReleaseDbContext.Partial.cs` 映射。
+- 新增后台 `/Admin/NginxInstances` 列表页，支持新增、编辑、启用/停用、设为默认、软删除。
+- 新增后台 `/Admin/NginxInstances/Edit` 新增/编辑页，保存时校验 `nginx.exe` 文件存在。
+- 保存时支持自动推断 NGINX 根目录，并保证默认实例唯一。
+- 侧边栏新增“NGINX 管理”菜单。
+- 接入基础审计：创建、编辑、启用、停用、设为默认、删除。
+- 已执行 `dotnet build CodeReleasePlatform.sln`：通过，0 warning，0 error。
+
+### 待补充
+- 当前仅完成系统级 NGINX 维护，还没有接入前端部署页面选择。
+
+### 风险
+- 本次未跑复杂回归测试，仅执行一次 solution build。
+- 数据库脚本需在目标库执行后，页面才能正常访问新表。
+
+### 下一步
+- 后续需要把前端部署页面的 `nginx.exe` 路径输入框改为选择 `rel_nginx_instance`。
+- 后续需要部署记录保存选中的 nginx 信息。
+
+### 关键文件
+- `Docs/sql/20260509_add_rel_nginx_instance.sql`
+- `CodeReleasePlatform.Web/Models/RelNginxInstance.cs`
+- `CodeReleasePlatform.Web/Data/ReleaseDbContext.Partial.cs`
+- `CodeReleasePlatform.Web/Pages/Admin/NginxInstances/Index.cshtml`
+- `CodeReleasePlatform.Web/Pages/Admin/NginxInstances/Index.cshtml.cs`
+- `CodeReleasePlatform.Web/Pages/Admin/NginxInstances/Edit.cshtml`
+- `CodeReleasePlatform.Web/Pages/Admin/NginxInstances/Edit.cshtml.cs`
+- `CodeReleasePlatform.Web/Pages/Shared/_AdminLayout.cshtml`
+- `Docs/phase-status.md`

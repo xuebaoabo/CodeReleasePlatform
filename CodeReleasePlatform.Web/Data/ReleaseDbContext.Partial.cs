@@ -10,6 +10,7 @@ public partial class ReleaseDbContext
 {
     public virtual DbSet<RelAdminUser> RelAdminUsers { get; set; } = default!;
     public virtual DbSet<RelInstallerPackage> RelInstallerPackages { get; set; } = default!;
+    public virtual DbSet<RelNginxInstance> RelNginxInstances { get; set; } = default!;
     public virtual DbSet<RelSqlPackage> RelSqlPackages { get; set; } = default!;
     public virtual DbSet<RelStarterPackage> RelStarterPackages { get; set; } = default!;
     public virtual DbSet<RelSystemSetting> RelSystemSettings { get; set; } = default!;
@@ -89,6 +90,50 @@ public partial class ReleaseDbContext
             entity.Property(e => e.PreparedBy)
                 .HasMaxLength(64)
                 .HasColumnName("prepared_by");
+        });
+
+        modelBuilder.Entity<RelNginxInstance>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("pk_rel_nginx_instance");
+
+            entity.ToTable("rel_nginx_instance");
+
+            entity.HasIndex(e => new { e.IsDeleted, e.IsEnabled }, "ix_rel_nginx_instance_enabled");
+            entity.HasIndex(e => e.Name, "ux_rel_nginx_instance_name").IsUnique().HasFilter("[is_deleted]=(0)");
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.Name)
+                .HasMaxLength(64)
+                .HasColumnName("name");
+            entity.Property(e => e.NginxExePath)
+                .HasMaxLength(512)
+                .HasColumnName("nginx_exe_path");
+            entity.Property(e => e.NginxRoot)
+                .HasMaxLength(512)
+                .HasColumnName("nginx_root");
+            entity.Property(e => e.Version)
+                .HasMaxLength(64)
+                .HasColumnName("version");
+            entity.Property(e => e.Remark)
+                .HasMaxLength(512)
+                .HasColumnName("remark");
+            entity.Property(e => e.IsDefault)
+                .HasDefaultValue(false)
+                .HasColumnName("is_default");
+            entity.Property(e => e.IsEnabled)
+                .HasDefaultValue(true)
+                .HasColumnName("is_enabled");
+            entity.Property(e => e.IsDeleted)
+                .HasDefaultValue(false)
+                .HasColumnName("is_deleted");
+            entity.Property(e => e.CreatedAt)
+                .HasDefaultValueSql("(sysdatetime())")
+                .HasColumnName("created_at");
+            entity.Property(e => e.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(e => e.Rv)
+                .IsRowVersion()
+                .IsConcurrencyToken()
+                .HasColumnName("rv");
         });
 
         modelBuilder.Entity<RelDeployment>(entity =>

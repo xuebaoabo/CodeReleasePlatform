@@ -1,0 +1,73 @@
+@page "/Admin/NginxInstances/Edit"
+@model CodeReleasePlatform.Web.Pages.Admin.NginxInstances.EditModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = Model.IsCreate ? "新增 NGINX" : "编辑 NGINX";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0">@ViewData["Title"]</h4>
+    <a class="btn btn-outline-secondary btn-sm" href="/Admin/NginxInstances">返回</a>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <form method="post" class="row g-3">
+            <input type="hidden" asp-for="Input.Id" />
+            <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+
+            <div class="col-md-6">
+                <label class="form-label" asp-for="Input.Name">名称</label>
+                <input class="form-control" asp-for="Input.Name" placeholder="如 本机 Nginx" />
+                <span class="text-danger" asp-validation-for="Input.Name"></span>
+            </div>
+
+            <div class="col-md-6">
+                <label class="form-label" asp-for="Input.Version">版本号</label>
+                <input class="form-control" asp-for="Input.Version" placeholder="如 1.24.0" />
+                <span class="text-danger" asp-validation-for="Input.Version"></span>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label" asp-for="Input.NginxExePath">nginx.exe 路径</label>
+                <input class="form-control" asp-for="Input.NginxExePath" placeholder="如 D:\Tools\nginx\nginx.exe" />
+                <span class="text-danger" asp-validation-for="Input.NginxExePath"></span>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label" asp-for="Input.NginxRoot">NGINX 根目录</label>
+                <input class="form-control" asp-for="Input.NginxRoot" placeholder="留空时自动取 nginx.exe 所在目录" />
+                <span class="text-danger" asp-validation-for="Input.NginxRoot"></span>
+            </div>
+
+            <div class="col-12">
+                <label class="form-label" asp-for="Input.Remark">备注</label>
+                <textarea class="form-control" asp-for="Input.Remark" rows="3"></textarea>
+                <span class="text-danger" asp-validation-for="Input.Remark"></span>
+            </div>
+
+            <div class="col-md-3">
+                <div class="form-check">
+                    <input class="form-check-input" asp-for="Input.IsEnabled" />
+                    <label class="form-check-label" asp-for="Input.IsEnabled">启用</label>
+                </div>
+            </div>
+
+            <div class="col-md-3">
+                <div class="form-check">
+                    <input class="form-check-input" asp-for="Input.IsDefault" />
+                    <label class="form-check-label" asp-for="Input.IsDefault">设为默认</label>
+                </div>
+            </div>
+
+            <div class="col-12 d-flex gap-2">
+                <button type="submit" class="btn btn-primary">保存</button>
+                <a class="btn btn-outline-secondary" href="/Admin/NginxInstances">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
