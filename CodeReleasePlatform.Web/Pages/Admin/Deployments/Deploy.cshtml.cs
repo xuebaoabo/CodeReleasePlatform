@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Deployments;
 
@@ -19,15 +20,17 @@ public class DeployModel : PageModel
     private readonly ReleaseDbContext _db;
     private readonly DeploymentService _deploymentService;
     private readonly AuditLogService _auditLog;
+    private readonly StorageOptions _storage;
 
     /// <summary>
     /// 初始化部署执行页面模型依赖。
     /// </summary>
-    public DeployModel(ReleaseDbContext db, DeploymentService deploymentService, AuditLogService auditLog)
+    public DeployModel(ReleaseDbContext db, DeploymentService deploymentService, AuditLogService auditLog, IOptions<StorageOptions> storage)
     {
         _db = db;
         _deploymentService = deploymentService;
         _auditLog = auditLog;
+        _storage = storage.Value;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -38,6 +41,9 @@ public class DeployModel : PageModel
 
     [BindProperty(SupportsGet = true)]
     public int? PackageType { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public long? ReleaseId { get; set; }
 
     [BindProperty(SupportsGet = true)]
     public bool Edit { get; set; }
@@ -182,7 +188,7 @@ public class DeployModel : PageModel
 
         var deployRoot = string.IsNullOrWhiteSpace(Input.DeployRoot) ? env.DeployRoot : Input.DeployRoot?.Trim();
         var deployPath = string.IsNullOrWhiteSpace(Input.DeployPath)
-            ? BuildDeployPath(deployRoot, release.App.AppKey, release.Version)
+            ? BuildDeployPath(deployRoot, release.App.AppKey, release.PackageType, release.Version)
             : Input.DeployPath!.Trim();
         var startCommand = string.IsNullOrWhiteSpace(Input.StartCommand) ? env.StartCommand : Input.StartCommand?.Trim();
 
@@ -283,6 +289,11 @@ public class DeployModel : PageModel
         if (hydrateDefaults && IsEdit)
         {
             await HydrateExistingAsync();
+        }
+
+        if (ReleaseId.HasValue && ReleaseId.Value > 0)
+        {
+            Input.ReleaseId = ReleaseId.Value;
         }
 
         var selectedPackageType = NormalizePackageType(PackageType);
@@ -401,6 +412,7 @@ public class DeployModel : PageModel
 
         if (Input.EnvId.HasValue)
         {
+            var hasReleaseQuery = ReleaseId.HasValue && ReleaseId.Value > 0;
             var last = await _db.RelDeployments
                 .AsNoTracking()
                 .Include(d => d.Release)
@@ -413,7 +425,7 @@ public class DeployModel : PageModel
                 {
                     Input.ReleaseId = last.ReleaseId;
                 }
-                if (string.IsNullOrWhiteSpace(Input.DeployPath))
+                if (!hasReleaseQuery && string.IsNullOrWhiteSpace(Input.DeployPath))
                 {
                     Input.DeployPath = last.DeployPath;
                 }
@@ -452,9 +464,122 @@ public class DeployModel : PageModel
             }
         }
 
+        await ApplyDefaultValuesAsync(selectedPackageType);
+
         if (string.IsNullOrWhiteSpace(Input.NginxConfText))
         {
             Input.NginxConfText = DefaultNginxTemplate();
+        }
+    }
+
+    /// <summary>
+    /// 新增部署时按应用、包类型和版本补齐常用默认参数。
+    /// </summary>
+    private async Task ApplyDefaultValuesAsync(int? selectedPackageType)
+    {
+        if (IsEdit || Input.AppId <= 0 || !selectedPackageType.HasValue)
+        {
+            return;
+        }
+
+        var app = await _db.RelApps
+            .AsNoTracking()
+            .Where(a => a.Id == Input.AppId)
+            .Select(a => new { a.AppKey, a.Name })
+            .FirstOrDefaultAsync();
+        if (app == null)
+        {
+            return;
+        }
+
+        var deployRoot = string.IsNullOrWhiteSpace(_storage.DeployRoot)
+            ? @"D:\Deploy\apps"
+            : _storage.DeployRoot.Trim();
+        if (string.IsNullOrWhiteSpace(Input.DeployRoot))
+        {
+            Input.DeployRoot = deployRoot;
+        }
+
+        string? releaseVersion = null;
+        if (Input.ReleaseId > 0)
+        {
+            releaseVersion = await _db.RelReleases
+                .AsNoTracking()
+                .Where(r => r.Id == Input.ReleaseId
+                    && r.AppId == Input.AppId
+                    && r.PackageType == selectedPackageType.Value
+                    && !r.IsDeleted)
+                .Select(r => r.Version)
+                .FirstOrDefaultAsync();
+        }
+
+        if (!string.IsNullOrWhiteSpace(releaseVersion) && string.IsNullOrWhiteSpace(Input.DeployPath))
+        {
+            Input.DeployPath = BuildDeployPath(Input.DeployRoot, app.AppKey, selectedPackageType.Value, releaseVersion);
+        }
+
+        if (selectedPackageType.Value == (int)ReleasePackageType.Backend)
+        {
+            if (string.IsNullOrWhiteSpace(Input.EnvKey))
+            {
+                Input.EnvKey = "backend";
+            }
+            if (string.IsNullOrWhiteSpace(Input.EnvName))
+            {
+                Input.EnvName = $"{app.Name}-后端";
+            }
+            if (!Input.BackendPort.HasValue)
+            {
+                Input.BackendPort = 5000;
+            }
+            var backendUrl = $"http://127.0.0.1:{Input.BackendPort.Value}";
+            if (string.IsNullOrWhiteSpace(Input.BaseUrl))
+            {
+                Input.BaseUrl = backendUrl;
+            }
+            if (string.IsNullOrWhiteSpace(Input.PublicUrl))
+            {
+                Input.PublicUrl = backendUrl;
+            }
+            if (string.IsNullOrWhiteSpace(Input.StartCommand))
+            {
+                Input.StartCommand = "dotnet Api.dll";
+            }
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Input.EnvKey))
+        {
+            Input.EnvKey = "frontend";
+        }
+        if (string.IsNullOrWhiteSpace(Input.EnvName))
+        {
+            Input.EnvName = $"{app.Name}-前端";
+        }
+        if (string.IsNullOrWhiteSpace(Input.FrontendHost))
+        {
+            Input.FrontendHost = "0.0.0.0";
+        }
+        if (!Input.FrontendPort.HasValue)
+        {
+            Input.FrontendPort = 8080;
+        }
+        if (string.IsNullOrWhiteSpace(Input.BackendHost))
+        {
+            Input.BackendHost = "127.0.0.1";
+        }
+        if (!Input.BackendPort.HasValue)
+        {
+            Input.BackendPort = 5000;
+        }
+        var frontendUrl = $"http://127.0.0.1:{Input.FrontendPort.Value}";
+        if (string.IsNullOrWhiteSpace(Input.BaseUrl))
+        {
+            Input.BaseUrl = frontendUrl;
+        }
+        if (string.IsNullOrWhiteSpace(Input.PublicUrl))
+        {
+            Input.PublicUrl = frontendUrl;
         }
     }
 
@@ -687,14 +812,15 @@ public class DeployModel : PageModel
     /// <summary>
     /// 按规则构建默认部署路径。
     /// </summary>
-    private static string BuildDeployPath(string? deployRoot, string appKey, string version)
+    private static string BuildDeployPath(string? deployRoot, string appKey, int packageType, string version)
     {
         if (string.IsNullOrWhiteSpace(deployRoot))
         {
             return string.Empty;
         }
 
-        return Path.Combine(deployRoot, appKey, version);
+        var packageFolder = packageType == (int)ReleasePackageType.Frontend ? "frontend" : "backend";
+        return Path.Combine(deployRoot, appKey, packageFolder, version);
     }
 
     /// <summary>

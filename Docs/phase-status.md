@@ -1388,3 +1388,31 @@ ON rel_sql_package(version, edition);
 
 ### 下一步
 1. 用户测试部署流程后，再根据实际问题处理状态刷新、日志展示、启动顺序等。
+
+---
+
+## 阶段盘点（2026-05-09，部署表单默认值自动填充）
+
+### 已完成
+- 已新增 `Storage:DeployRoot` 配置，默认值为 `D:\\Deploy\\apps`，并在 `StorageOptions` 中增加 `DeployRoot` 属性。
+- 已在部署表单新增默认值填充：新增部署时按 `AppId`、`PackageType` 和版本自动补齐环境键、环境名称、部署根目录、部署路径、端口、URL、后端启动命令等常用字段。
+- 已支持从 GET query 接收 `ReleaseId`，版本选择后会刷新页面并按版本号重新生成默认部署路径，同时保留 `AppId`、`PackageType`、`EnvId` 和编辑标记。
+- 已完成编译校验：`dotnet build CodeReleasePlatform.sln` 通过（0 warning，0 error）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml`
+  - `CodeReleasePlatform.Web/Program.cs`
+  - `CodeReleasePlatform.Web/appsettings.json`
+  - `Docs/phase-status.md`
+
+### 待补充
+- nginx.exe 路径仍暂时需要手动填写或继承历史记录。
+- 启动命令默认 `dotnet Api.dll`，后续可从 Release Manifest 或应用配置读取。
+- 端口仍是固定默认值，未做自动探测。
+
+### 风险
+- 默认端口 5000/8080 可能与本机已有服务冲突，需要用户部署时手动调整。
+- 默认启动命令可能不匹配实际后端 dll 名称。
+
+### 下一步
+- 用户测试部署流程后，再决定是否做前端 dist 包校验、nginx 全局配置、运行状态刷新。
