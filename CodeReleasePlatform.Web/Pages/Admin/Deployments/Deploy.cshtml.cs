@@ -19,6 +19,7 @@ public class DeployModel : PageModel
 {
     private readonly ReleaseDbContext _db;
     private readonly DeploymentService _deploymentService;
+    private readonly ReleasePrepareService _releasePrepareService;
     private readonly AuditLogService _auditLog;
     private readonly StorageOptions _storage;
     private const string BackendStartCommandMessage = "当前平台后端部署统一使用 exe 启动，请填写发布包中的 exe 文件名，例如 Api.exe。";
@@ -26,10 +27,11 @@ public class DeployModel : PageModel
     /// <summary>
     /// 初始化部署执行页面模型依赖。
     /// </summary>
-    public DeployModel(ReleaseDbContext db, DeploymentService deploymentService, AuditLogService auditLog, IOptions<StorageOptions> storage)
+    public DeployModel(ReleaseDbContext db, DeploymentService deploymentService, ReleasePrepareService releasePrepareService, AuditLogService auditLog, IOptions<StorageOptions> storage)
     {
         _db = db;
         _deploymentService = deploymentService;
+        _releasePrepareService = releasePrepareService;
         _auditLog = auditLog;
         _storage = storage.Value;
     }
@@ -187,17 +189,7 @@ public class DeployModel : PageModel
             return Page();
         }
 
-        var deployRoot = string.IsNullOrWhiteSpace(Input.DeployRoot) ? env.DeployRoot : Input.DeployRoot?.Trim();
-        var deployPath = string.IsNullOrWhiteSpace(Input.DeployPath)
-            ? BuildDeployPath(deployRoot, release.App.AppKey, release.PackageType, release.Version)
-            : Input.DeployPath!.Trim();
         var startCommand = string.IsNullOrWhiteSpace(Input.StartCommand) ? env.StartCommand : Input.StartCommand?.Trim();
-
-        if (string.IsNullOrWhiteSpace(deployPath))
-        {
-            ModelState.AddModelError("Input.DeployPath", "部署路径不能为空。");
-            return Page();
-        }
 
         if (release.PackageType == (int)ReleasePackageType.Frontend)
         {
@@ -219,6 +211,18 @@ public class DeployModel : PageModel
                 ModelState.AddModelError("Input.StartCommand", BackendStartCommandMessage);
                 return Page();
             }
+        }
+
+        string deployPath;
+        try
+        {
+            deployPath = await EnsurePreparedReleaseAsync(release, op);
+            Input.DeployPath = deployPath;
+        }
+        catch (Exception ex)
+        {
+            ModelState.AddModelError("Input.ReleaseId", ex.Message);
+            return Page();
         }
 
         if (!await ValidateDeploymentPrecheckAsync(release, env, deployPath))
@@ -251,14 +255,14 @@ public class DeployModel : PageModel
         {
             if (release.PackageType == (int)ReleasePackageType.Frontend)
             {
-                var result = await _deploymentService.DeployFrontendAsync(release, env, deployment, deployPath);
+                var result = await _deploymentService.StartExistingFrontendAsync(release, env, deployment, deployPath);
                 ResultMessage = $"前端部署启动成功：{release.App.AppKey} {release.Version}。日志：{result.StdoutPath}";
             }
             else
             {
                 var finalStartCommand = startCommand!;
                 deployment.StartCommand = finalStartCommand;
-                var result = await _deploymentService.DeployBackendAsync(release, env, deployment, deployPath, finalStartCommand);
+                var result = await _deploymentService.StartExistingAsync(release, env, deployment, deployPath, finalStartCommand);
                 ResultMessage = $"部署启动成功：{release.App.AppKey} {release.Version}。日志：{result.StdoutPath}";
             }
         }
@@ -286,6 +290,23 @@ public class DeployModel : PageModel
             });
 
         return Page();
+    }
+
+    /// <summary>
+    /// 确保新增部署选择的版本已添加到部署目录，并返回实际部署路径。
+    /// </summary>
+    private async Task<string> EnsurePreparedReleaseAsync(RelRelease release, string operatorName)
+    {
+        if (release.IsPrepared && !string.IsNullOrWhiteSpace(release.PreparedPath))
+        {
+            var preparedPath = release.PreparedPath.Trim();
+            if (Directory.Exists(preparedPath))
+            {
+                return preparedPath;
+            }
+        }
+
+        return await _releasePrepareService.PrepareReleaseAsync(release.Id, operatorName);
     }
 
     /// <summary>

@@ -1722,3 +1722,33 @@ ON rel_sql_package(version, edition);
 - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml`
 - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
 - `Docs/phase-status.md`
+
+---
+
+## 阶段盘点（2026-05-09，新增部署自动准备版本包）
+
+### 已完成
+- 新增部署提交时复用 `ReleasePrepareService.PrepareReleaseAsync` 自动添加未准备版本到部署目录。
+- 新增部署最终使用 `release.PreparedPath` / 自动准备返回路径作为 `RelDeployment.DeployPath`。
+- 已准备但目录丢失的版本会重新调用准备逻辑修复目录。
+- 新增部署改为调用 `StartExistingAsync` / `StartExistingFrontendAsync` 启动已准备目录，避免同一个 zip 再解压一份。
+- 部署卡片版本下拉逻辑保持不变，仍只读取 `IsPrepared == true` 且 `PreparedPath` 不为空的版本。
+- 已执行 `dotnet build CodeReleasePlatform.sln`：通过，0 warning，0 error。
+
+### 待补充
+- 后续可在页面上实际验证“上传后不手动添加，直接新增部署”后卡片下拉出现该版本。
+
+### 风险
+- 本次未跑复杂回归测试，仅执行一次 solution build。
+- 自动准备发生在部署记录写入前；如果后续端口或 nginx 校验失败，版本仍可能已经被添加到部署目录。
+
+### 下一步
+- 测试后端未准备版本：新增部署成功后检查后端服务卡片版本下拉。
+- 测试前端未准备版本：新增部署成功后检查前端站点卡片版本下拉。
+
+### 关键文件
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
+- `CodeReleasePlatform.Web/Services/ReleasePrepareService.cs`
+- `CodeReleasePlatform.Web/Services/DeploymentService.cs`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+- `Docs/phase-status.md`
