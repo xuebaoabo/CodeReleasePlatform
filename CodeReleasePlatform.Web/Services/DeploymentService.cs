@@ -61,7 +61,7 @@ public class DeploymentService
         var actualDeployPath = PrepareDirectory(deployPath);
         ZipFile.ExtractToDirectory(release.PackagePath, actualDeployPath, overwriteFiles: true);
 
-        var result = PrepareLogFiles(actualDeployPath);
+        var result = ClearBackendConsoleLogs(actualDeployPath);
         var process = StartProcess(startCommand, actualDeployPath, result.StdoutPath, result.StderrPath);
 
         await Task.Delay(2000);
@@ -121,12 +121,15 @@ public class DeploymentService
     }
 
     // 启动已部署目录，不做解压覆盖。
+    /// <summary>
+    /// 启动已有后端部署目录并在启动前清空本次控制台日志。
+    /// </summary>
     public async Task<DeploymentResult> StartExistingAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath, string startCommand)
     {
         await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
         await _db.SaveChangesAsync();
 
-        var result = PrepareLogFiles(deployPath);
+        var result = ClearBackendConsoleLogs(deployPath);
         var process = StartProcess(startCommand, deployPath, result.StdoutPath, result.StderrPath);
 
         await Task.Delay(2000);
@@ -562,6 +565,20 @@ http {{
             StdoutPath = Path.Combine(logDir, "deploy_stdout.log"),
             StderrPath = Path.Combine(logDir, "deploy_stderr.log")
         };
+    }
+
+    /// <summary>
+    /// 清空后端控制台 stdout/stderr 日志，并返回本次启动使用的日志路径。
+    /// </summary>
+    private static DeploymentResult ClearBackendConsoleLogs(string deployPath)
+    {
+        var result = PrepareLogFiles(deployPath);
+        foreach (var path in new[] { result.StdoutPath, result.StderrPath })
+        {
+            using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.ReadWrite);
+        }
+
+        return result;
     }
 }
 

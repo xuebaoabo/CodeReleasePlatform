@@ -1692,3 +1692,33 @@ ON rel_sql_package(version, edition);
 - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml`
 - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
 - `Docs/phase-status.md`
+
+---
+
+## 阶段盘点（2026-05-09，后端启动前清空控制台日志）
+
+### 已完成
+- 确认版本选择已在 `/Admin/Deployments?AppId=xxx` 的后端服务卡片和前端站点卡片上。
+- 确认应用列表卡片和编辑配置页不承载卡片版本切换入口。
+- 后端部署启动前会清空 `_logs/deploy_stdout.log` 与 `_logs/deploy_stderr.log`。
+- 点击“启动”已有后端部署、部署后端版本、切换后端已准备版本都会走统一清空逻辑。
+- 清空日志时会创建 `_logs` 目录，日志文件不存在时会创建空文件。
+- 已执行 `dotnet build CodeReleasePlatform.sln`：通过，0 warning，0 error。
+
+### 待补充
+- 后续可在真实后端程序上验证启动后日志面板只显示本次启动输出。
+
+### 风险
+- 本次未跑复杂回归测试，仅执行一次 solution build。
+- 如果旧进程未被系统及时释放，极端情况下日志文件清空可能受进程占用影响。
+
+### 下一步
+- 通过部署后端版本、点击启动、卡片切换后端版本分别验证 stdout/stderr 从空日志开始。
+
+### 关键文件
+- `CodeReleasePlatform.Web/Services/DeploymentService.cs`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
+- `Docs/phase-status.md`
