@@ -122,9 +122,15 @@
                 @if (Model.IsFrontendDeploy)
                 {
                     <div class="col-md-6">
-                        <label class="form-label">nginx.exe 路径</label>
-                        <input class="form-control" asp-for="Input.NginxExePath" placeholder="如 D:\nginx\nginx.exe" />
-                        <span class="text-danger" asp-validation-for="Input.NginxExePath"></span>
+                        <label class="form-label">选择 NGINX</label>
+                        <select class="form-select" asp-for="Input.NginxInstanceId" asp-items="Model.NginxOptions">
+                            <option value="">请选择 NGINX</option>
+                        </select>
+                        @if (!Model.HasNginxOptions)
+                        {
+                            <div class="form-text text-danger">请先到 NGINX 管理中维护并启用 NGINX。</div>
+                        }
+                        <span class="text-danger" asp-validation-for="Input.NginxInstanceId"></span>
                     </div>
                     <div class="col-md-3">
                         <label class="form-label">前端 IP</label>

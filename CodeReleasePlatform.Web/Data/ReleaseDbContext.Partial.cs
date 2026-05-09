@@ -146,6 +146,8 @@ public partial class ReleaseDbContext
             entity.Property(e => e.NginxExePath)
                 .HasMaxLength(512)
                 .HasColumnName("nginx_exe_path");
+            entity.Property(e => e.NginxInstanceId)
+                .HasColumnName("nginx_instance_id");
             entity.Property(e => e.NginxConfText)
                 .HasColumnName("nginx_conf_text");
             entity.Property(e => e.FrontendHost)

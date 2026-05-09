@@ -1,5 +1,8 @@
 namespace CodeReleasePlatform.Web.Models;
 
+/// <summary>
+/// 部署记录的自定义扩展字段。
+/// </summary>
 public partial class RelDeployment
 {
     // 启动命令（可覆盖环境默认值）。
@@ -10,6 +13,11 @@ public partial class RelDeployment
 
     // 前端部署：nginx 可执行文件路径。
     public string? NginxExePath { get; set; }
+
+    /// <summary>
+    /// 前端部署选用的系统 NGINX 配置来源。
+    /// </summary>
+    public long? NginxInstanceId { get; set; }
 
     // 前端部署：nginx.conf 内容（可在页面编辑）。
     public string? NginxConfText { get; set; }

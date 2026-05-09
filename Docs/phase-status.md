@@ -1814,3 +1814,36 @@ ON rel_sql_package(version, edition);
 - `CodeReleasePlatform.Web/Pages/Admin/NginxInstances/Edit.cshtml.cs`
 - `CodeReleasePlatform.Web/Pages/Shared/_AdminLayout.cshtml`
 - `Docs/phase-status.md`
+
+---
+
+## 阶段盘点（2026-05-09，前端部署接入系统级 NGINX）
+
+### 已完成
+- 前端新增/编辑部署页面改为选择已启用的系统 NGINX，不再手填 `nginx.exe` 路径。
+- 部署记录新增 `NginxInstanceId` 扩展字段映射，并新增 `rel_deployment.nginx_instance_id` 幂等 SQL 脚本。
+- 前端部署和启动前会把系统 NGINX 根目录复制到当前部署目录 `_nginx`，并使用副本里的 `nginx.exe`。
+- 前端版本切换会继承 `NginxInstanceId`，旧数据仅在没有来源 ID 时兼容已有 `NginxExePath`。
+- 已执行 `dotnet build CodeReleasePlatform.sln`：通过，0 warning，0 error。
+
+### 待补充
+- 需要在目标数据库执行新增 SQL 脚本后再使用前端 NGINX 选择与启动流程。
+
+### 风险
+- 需要执行 `Docs/sql/20260509_add_rel_deployment_nginx_instance_id.sql` 给 `rel_deployment` 增加 `nginx_instance_id`。
+- 需要用户实际验证多个前端应用同时启动时 NGINX 副本、配置、日志、临时目录互不影响。
+- 本次未跑复杂回归测试，仅执行一次 solution build。
+
+### 下一步
+- 执行新增 SQL 脚本并在页面选择系统 NGINX 完成一次前端新增部署。
+- 验证前端部署目录下 `_nginx`、`nginx.conf`、`logs`、`temp` 均按部署目录独立生成。
+
+### 关键文件
+- `Docs/sql/20260509_add_rel_deployment_nginx_instance_id.sql`
+- `CodeReleasePlatform.Web/Models/RelDeployment.Partial.cs`
+- `CodeReleasePlatform.Web/Data/ReleaseDbContext.Partial.cs`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+- `CodeReleasePlatform.Web/Services/DeploymentService.cs`
+- `Docs/phase-status.md`

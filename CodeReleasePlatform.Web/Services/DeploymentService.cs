@@ -93,6 +93,7 @@ public class DeploymentService
         var actualDeployPath = PrepareDirectory(deployPath);
         ZipFile.ExtractToDirectory(release.PackagePath, actualDeployPath, overwriteFiles: true);
 
+        await PrepareFrontendNginxCopyAsync(deployment, actualDeployPath);
         var webRoot = ResolveFrontendRoot(actualDeployPath);
         EnsureNginxLogDir(actualDeployPath);
         EnsureNginxTempDirs(actualDeployPath);
@@ -148,12 +149,15 @@ public class DeploymentService
         return result;
     }
 
-    // 启动已部署的前端目录（nginx）。
+    /// <summary>
+    /// 启动已有前端部署目录，并确保使用该部署目录下的独立 NGINX 副本。
+    /// </summary>
     public async Task<DeploymentResult> StartExistingFrontendAsync(RelRelease release, RelEnvironment env, RelDeployment deployment, string deployPath)
     {
         await StopRunningDeploymentsAsync(release.AppId, env.EnvScope);
         await _db.SaveChangesAsync();
 
+        await PrepareFrontendNginxCopyAsync(deployment, deployPath);
         var webRoot = ResolveFrontendRoot(deployPath);
         EnsureNginxLogDir(deployPath);
         EnsureNginxTempDirs(deployPath);
@@ -178,6 +182,163 @@ public class DeploymentService
 
         await _db.SaveChangesAsync();
         return result;
+    }
+
+    /// <summary>
+    /// 准备前端部署目录内的 NGINX 副本，并返回实际使用的 nginx.exe 路径。
+    /// </summary>
+    private async Task<string> PrepareFrontendNginxCopyAsync(RelDeployment deployment, string deployPath)
+    {
+        if (!string.IsNullOrWhiteSpace(deployment.NginxExePath) &&
+            File.Exists(deployment.NginxExePath) &&
+            IsCopiedNginxExePath(deployPath, deployment.NginxExePath))
+        {
+            return deployment.NginxExePath;
+        }
+
+        if (deployment.NginxInstanceId.HasValue)
+        {
+            var nginx = await _db.RelNginxInstances
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.Id == deployment.NginxInstanceId.Value && x.IsEnabled && !x.IsDeleted);
+            if (nginx == null)
+            {
+                throw new InvalidOperationException("选中的系统 NGINX 不存在或已停用。");
+            }
+
+            var copiedNginxExePath = CopyFrontendNginxInstance(nginx, deployPath);
+            deployment.NginxExePath = copiedNginxExePath;
+            return copiedNginxExePath;
+        }
+
+        if (!string.IsNullOrWhiteSpace(deployment.NginxExePath) && File.Exists(deployment.NginxExePath))
+        {
+            return deployment.NginxExePath;
+        }
+
+        throw new InvalidOperationException("请选择可用的系统 NGINX。");
+    }
+
+    /// <summary>
+    /// 将系统 NGINX 根目录复制到当前前端部署目录的 _nginx 子目录。
+    /// </summary>
+    private static string CopyFrontendNginxInstance(RelNginxInstance nginx, string deployPath)
+    {
+        var sourceExePath = nginx.NginxExePath?.Trim();
+        if (string.IsNullOrWhiteSpace(sourceExePath) || !File.Exists(sourceExePath))
+        {
+            throw new InvalidOperationException("系统 NGINX 的 nginx.exe 文件不存在。");
+        }
+
+        var sourceExeFullPath = Path.GetFullPath(sourceExePath);
+        var sourceRoot = string.IsNullOrWhiteSpace(nginx.NginxRoot)
+            ? Path.GetDirectoryName(sourceExeFullPath)
+            : nginx.NginxRoot.Trim();
+        if (string.IsNullOrWhiteSpace(sourceRoot) || !Directory.Exists(sourceRoot))
+        {
+            throw new InvalidOperationException("系统 NGINX 根目录不存在。");
+        }
+
+        var sourceRootFullPath = Path.GetFullPath(sourceRoot);
+        var targetRoot = Path.Combine(deployPath, "_nginx");
+        var targetRootFullPath = Path.GetFullPath(targetRoot);
+        if (string.Equals(
+            sourceRootFullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            targetRootFullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar),
+            StringComparison.OrdinalIgnoreCase))
+        {
+            return sourceExeFullPath;
+        }
+
+        DeleteDirectoryWithRetry(targetRoot);
+        CopyDirectoryWithOverwrite(sourceRootFullPath, targetRoot);
+
+        var relativeExePath = Path.GetRelativePath(sourceRootFullPath, sourceExeFullPath);
+        if (Path.IsPathRooted(relativeExePath) ||
+            relativeExePath == ".." ||
+            relativeExePath.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+            relativeExePath.StartsWith(".." + Path.AltDirectorySeparatorChar, StringComparison.Ordinal))
+        {
+            relativeExePath = Path.GetFileName(sourceExeFullPath);
+        }
+
+        var copiedNginxExePath = Path.Combine(targetRoot, relativeExePath);
+        if (!File.Exists(copiedNginxExePath))
+        {
+            throw new InvalidOperationException("复制后的 nginx.exe 文件不存在。");
+        }
+
+        return copiedNginxExePath;
+    }
+
+    /// <summary>
+    /// 递归复制目录内容，目标文件已存在时覆盖。
+    /// </summary>
+    private static void CopyDirectoryWithOverwrite(string sourceDir, string targetDir)
+    {
+        Directory.CreateDirectory(targetDir);
+
+        foreach (var directory in Directory.EnumerateDirectories(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            var relativeDir = Path.GetRelativePath(sourceDir, directory);
+            Directory.CreateDirectory(Path.Combine(targetDir, relativeDir));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(sourceDir, "*", SearchOption.AllDirectories))
+        {
+            var relativeFile = Path.GetRelativePath(sourceDir, file);
+            var targetFile = Path.Combine(targetDir, relativeFile);
+            var targetFileDir = Path.GetDirectoryName(targetFile);
+            if (!string.IsNullOrWhiteSpace(targetFileDir))
+            {
+                Directory.CreateDirectory(targetFileDir);
+            }
+
+            File.Copy(file, targetFile, overwrite: true);
+        }
+    }
+
+    /// <summary>
+    /// 判断 nginx.exe 是否位于当前部署目录的 _nginx 副本内。
+    /// </summary>
+    private static bool IsCopiedNginxExePath(string deployPath, string nginxExePath)
+    {
+        var targetRoot = Path.GetFullPath(Path.Combine(deployPath, "_nginx"))
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var nginxFullPath = Path.GetFullPath(nginxExePath);
+        return nginxFullPath.StartsWith(targetRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
+            nginxFullPath.StartsWith(targetRoot + Path.AltDirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 删除已有 NGINX 副本目录，遇到短暂占用时进行有限重试。
+    /// </summary>
+    private static void DeleteDirectoryWithRetry(string directory)
+    {
+        if (!Directory.Exists(directory))
+        {
+            return;
+        }
+
+        const int maxRetries = 5;
+        for (var i = 0; i < maxRetries; i++)
+        {
+            try
+            {
+                Directory.Delete(directory, recursive: true);
+                return;
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(500);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Thread.Sleep(500);
+            }
+        }
+
+        Directory.Delete(directory, recursive: true);
     }
 
     // 停止同应用下的运行中部署，避免多个版本同时运行。

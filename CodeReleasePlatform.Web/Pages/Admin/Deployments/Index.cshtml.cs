@@ -290,9 +290,9 @@ public class IndexModel : PageModel
 
         if (deployment.Release.PackageType == (int)ReleasePackageType.Frontend)
         {
-            if (string.IsNullOrWhiteSpace(deployment.NginxExePath))
+            if (string.IsNullOrWhiteSpace(deployment.NginxExePath) && !deployment.NginxInstanceId.HasValue)
             {
-                throw new InvalidOperationException("nginx.exe 路径为空，无法启动前端。");
+                throw new InvalidOperationException("请选择可用的系统 NGINX。");
             }
 
             await _deploymentService.StartExistingFrontendAsync(deployment.Release, deployment.Env, deployment, deployPath);
@@ -776,6 +776,9 @@ public class IndexModel : PageModel
             ? env.StartCommand
             : latest.StartCommand;
         var op = User.Identity?.Name ?? "system";
+        var isFrontendRelease = release.PackageType == (int)ReleasePackageType.Frontend;
+        var inheritedNginxInstanceId = isFrontendRelease ? latest?.NginxInstanceId : null;
+        var inheritedNginxExePath = isFrontendRelease && !inheritedNginxInstanceId.HasValue ? latest?.NginxExePath : null;
         var deployment = new RelDeployment
         {
             ReleaseId = release.Id,
@@ -787,7 +790,8 @@ public class IndexModel : PageModel
             BackendHost = latest?.BackendHost,
             FrontendHost = latest?.FrontendHost,
             FrontendPort = latest?.FrontendPort,
-            NginxExePath = latest?.NginxExePath,
+            NginxInstanceId = inheritedNginxInstanceId,
+            NginxExePath = inheritedNginxExePath,
             NginxConfText = latest?.NginxConfText,
             StartCommand = release.PackageType == (int)ReleasePackageType.Backend ? startCommand : null,
             Operator = op,
@@ -801,9 +805,9 @@ public class IndexModel : PageModel
         {
             if (release.PackageType == (int)ReleasePackageType.Frontend)
             {
-                if (string.IsNullOrWhiteSpace(deployment.NginxExePath))
+                if (string.IsNullOrWhiteSpace(deployment.NginxExePath) && !deployment.NginxInstanceId.HasValue)
                 {
-                    throw new InvalidOperationException("nginx.exe 路径为空，无法启动前端。");
+                    throw new InvalidOperationException("请选择可用的系统 NGINX。");
                 }
 
                 await _deploymentService.StartExistingFrontendAsync(release, env, deployment, preparedPath);

@@ -55,6 +55,8 @@ public class DeployModel : PageModel
     public SelectList ReleaseOptions { get; set; } = default!;
     public SelectList EnvOptions { get; set; } = default!;
     public SelectList PackageTypeOptions { get; set; } = default!;
+    public SelectList NginxOptions { get; set; } = default!;
+    public bool HasNginxOptions { get; set; }
     public string? ResultMessage { get; set; }
     public string? CurrentAppDisplay { get; set; }
 
@@ -112,6 +114,8 @@ public class DeployModel : PageModel
 
         [Range(1, 65535)]
         public int? FrontendPort { get; set; }
+
+        public long? NginxInstanceId { get; set; }
 
         [StringLength(512)]
         public string? NginxExePath { get; set; }
@@ -191,11 +195,12 @@ public class DeployModel : PageModel
 
         var startCommand = string.IsNullOrWhiteSpace(Input.StartCommand) ? env.StartCommand : Input.StartCommand?.Trim();
 
+        RelNginxInstance? selectedNginx = null;
         if (release.PackageType == (int)ReleasePackageType.Frontend)
         {
-            if (string.IsNullOrWhiteSpace(Input.NginxExePath))
+            selectedNginx = await ValidateSelectedNginxAsync();
+            if (selectedNginx == null)
             {
-                ModelState.AddModelError("Input.NginxExePath", "nginx.exe 路径不能为空。");
                 return Page();
             }
         }
@@ -241,7 +246,8 @@ public class DeployModel : PageModel
             BackendHost = Input.BackendHost?.Trim(),
             FrontendHost = Input.FrontendHost?.Trim(),
             FrontendPort = Input.FrontendPort,
-            NginxExePath = Input.NginxExePath?.Trim(),
+            NginxInstanceId = release.PackageType == (int)ReleasePackageType.Frontend ? selectedNginx?.Id : null,
+            NginxExePath = null,
             NginxConfText = Input.NginxConfText,
             StartCommand = release.PackageType == (int)ReleasePackageType.Backend ? startCommand : null,
             Operator = op,
@@ -465,6 +471,10 @@ public class DeployModel : PageModel
                 {
                     Input.NginxExePath = last.NginxExePath;
                 }
+                if (!Input.NginxInstanceId.HasValue)
+                {
+                    Input.NginxInstanceId = last.NginxInstanceId;
+                }
                 if (string.IsNullOrWhiteSpace(Input.NginxConfText))
                 {
                     Input.NginxConfText = last.NginxConfText;
@@ -493,11 +503,53 @@ public class DeployModel : PageModel
         }
 
         await ApplyDefaultValuesAsync(selectedPackageType);
+        await LoadNginxOptionsAsync(selectedPackageType, hydrateDefaults);
 
         if (string.IsNullOrWhiteSpace(Input.NginxConfText))
         {
             Input.NginxConfText = DefaultNginxTemplate();
         }
+    }
+
+    /// <summary>
+    /// 加载可用 NGINX 选项，并为前端部署补齐默认选择。
+    /// </summary>
+    private async Task LoadNginxOptionsAsync(int? selectedPackageType, bool applyDefaultSelection)
+    {
+        var rows = await _db.RelNginxInstances
+            .AsNoTracking()
+            .Where(x => x.IsEnabled && !x.IsDeleted)
+            .OrderByDescending(x => x.IsDefault)
+            .ThenBy(x => x.Name)
+            .Select(x => new
+            {
+                x.Id,
+                x.Name,
+                x.NginxExePath,
+                Display = x.Name + " - " + x.NginxExePath
+            })
+            .ToListAsync();
+
+        HasNginxOptions = rows.Count > 0;
+        if (applyDefaultSelection && selectedPackageType == (int)ReleasePackageType.Frontend && rows.Count > 0)
+        {
+            if (!Input.NginxInstanceId.HasValue && !string.IsNullOrWhiteSpace(Input.NginxExePath))
+            {
+                var nginxExePath = Input.NginxExePath.Trim();
+                var matched = rows.FirstOrDefault(x => string.Equals(x.NginxExePath, nginxExePath, StringComparison.OrdinalIgnoreCase));
+                if (matched != null)
+                {
+                    Input.NginxInstanceId = matched.Id;
+                }
+            }
+
+            if (!Input.NginxInstanceId.HasValue || rows.All(x => x.Id != Input.NginxInstanceId.Value))
+            {
+                Input.NginxInstanceId = rows.First().Id;
+            }
+        }
+
+        NginxOptions = new SelectList(rows, "Id", "Display", Input.NginxInstanceId);
     }
 
     /// <summary>
@@ -752,6 +804,7 @@ public class DeployModel : PageModel
         Input.BackendHost = last.BackendHost;
         Input.FrontendHost = last.FrontendHost;
         Input.FrontendPort = last.FrontendPort;
+        Input.NginxInstanceId = last.NginxInstanceId;
         Input.NginxExePath = last.NginxExePath;
         Input.NginxConfText = last.NginxConfText;
 
@@ -767,6 +820,7 @@ public class DeployModel : PageModel
     private async Task<IActionResult> SaveEditAsync()
     {
         ModelState.Remove("Input.ReleaseId");
+        var selectedPackageType = NormalizePackageType(PackageType);
 
         if (!ModelState.IsValid)
         {
@@ -804,10 +858,20 @@ public class DeployModel : PageModel
             return Page();
         }
 
-        if (PackageType == (int)ReleasePackageType.Backend && IsInvalidBackendStartCommand(Input.StartCommand))
+        if (selectedPackageType == (int)ReleasePackageType.Backend && IsInvalidBackendStartCommand(Input.StartCommand))
         {
             ModelState.AddModelError("Input.StartCommand", BackendStartCommandMessage);
             return Page();
+        }
+
+        RelNginxInstance? selectedNginx = null;
+        if (selectedPackageType == (int)ReleasePackageType.Frontend)
+        {
+            selectedNginx = await ValidateSelectedNginxAsync();
+            if (selectedNginx == null)
+            {
+                return Page();
+            }
         }
 
         env.EnvKey = Input.EnvKey.Trim();
@@ -830,19 +894,64 @@ public class DeployModel : PageModel
 
         if (deployment != null)
         {
+            var isFrontendDeployment = selectedPackageType == (int)ReleasePackageType.Frontend;
+            var nginxChanged = isFrontendDeployment && deployment.NginxInstanceId != selectedNginx?.Id;
             deployment.DeployPath = Input.DeployPath?.Trim();
             deployment.PublicUrl = Input.PublicUrl?.Trim();
             deployment.BackendHost = Input.BackendHost?.Trim();
             deployment.BackendPort = Input.BackendPort;
             deployment.FrontendHost = Input.FrontendHost?.Trim();
             deployment.FrontendPort = Input.FrontendPort;
-            deployment.NginxExePath = Input.NginxExePath?.Trim();
+            deployment.NginxInstanceId = isFrontendDeployment ? selectedNginx?.Id : null;
+            if (isFrontendDeployment && nginxChanged)
+            {
+                deployment.NginxExePath = null;
+            }
             deployment.NginxConfText = Input.NginxConfText;
             deployment.StartCommand = Input.StartCommand?.Trim();
         }
 
         await _db.SaveChangesAsync();
         return RedirectToPage("/Admin/Deployments/Index");
+    }
+
+    /// <summary>
+    /// 校验前端部署选中的系统 NGINX 是否可用。
+    /// </summary>
+    private async Task<RelNginxInstance?> ValidateSelectedNginxAsync()
+    {
+        if (!Input.NginxInstanceId.HasValue || Input.NginxInstanceId.Value <= 0)
+        {
+            ModelState.AddModelError("Input.NginxInstanceId", "请选择 NGINX。");
+            return null;
+        }
+
+        var nginx = await _db.RelNginxInstances
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Id == Input.NginxInstanceId.Value && x.IsEnabled && !x.IsDeleted);
+        if (nginx == null)
+        {
+            ModelState.AddModelError("Input.NginxInstanceId", "请选择可用的 NGINX。");
+            return null;
+        }
+
+        var nginxExePath = nginx.NginxExePath?.Trim();
+        if (string.IsNullOrWhiteSpace(nginxExePath) || !System.IO.File.Exists(nginxExePath))
+        {
+            ModelState.AddModelError("Input.NginxInstanceId", "系统 NGINX 的 nginx.exe 文件不存在。");
+            return null;
+        }
+
+        var nginxRoot = string.IsNullOrWhiteSpace(nginx.NginxRoot)
+            ? Path.GetDirectoryName(nginxExePath)
+            : nginx.NginxRoot.Trim();
+        if (string.IsNullOrWhiteSpace(nginxRoot) || !Directory.Exists(nginxRoot))
+        {
+            ModelState.AddModelError("Input.NginxInstanceId", "系统 NGINX 根目录不存在。");
+            return null;
+        }
+
+        return nginx;
     }
 
     /// <summary>
@@ -863,10 +972,9 @@ public class DeployModel : PageModel
 
         if (release.PackageType == (int)ReleasePackageType.Frontend)
         {
-            var nginxExePath = Input.NginxExePath?.Trim();
-            if (string.IsNullOrWhiteSpace(nginxExePath) || !System.IO.File.Exists(nginxExePath))
+            if (!Input.NginxInstanceId.HasValue || Input.NginxInstanceId.Value <= 0)
             {
-                ModelState.AddModelError("Input.NginxExePath", "nginx.exe 文件不存在。");
+                ModelState.AddModelError("Input.NginxInstanceId", "请选择 NGINX。");
             }
 
             var frontendPort = Input.FrontendPort ?? 80;
