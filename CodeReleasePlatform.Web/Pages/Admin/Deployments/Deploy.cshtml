@@ -17,7 +17,14 @@
     </div>
     <div class="card-body">
         <div class="alert alert-info">
-            当前正在部署：@appText / @packageText。若信息不完整，请先选择应用、部署类型和版本。
+            @if (Model.IsEdit)
+            {
+                @:当前正在编辑环境配置。版本切换请返回部署管理页，在对应部署卡片上选择版本。
+            }
+            else
+            {
+                @:当前正在部署：@appText / @packageText。若信息不完整，请先选择应用、部署类型和版本。
+            }
         </div>
 
         <form method="get" class="mb-3">
@@ -50,17 +57,26 @@
             <input type="hidden" asp-for="CurrentDeploymentId" />
             <input type="hidden" asp-for="Input.AppId" />
             <input type="hidden" asp-for="Input.EnvId" />
+            @if (Model.IsEdit)
+            {
+                <input type="hidden" asp-for="Input.ReleaseId" />
+            }
             <div class="text-danger mb-2" asp-validation-summary="ModelOnly"></div>
-            <div class="text-muted mb-3">以下参数已按应用和部署类型自动生成，可按实际情况修改。</div>
+            <div class="text-muted mb-3">
+                @(Model.IsEdit ? "以下参数为环境配置与启动配置；版本切换请在部署卡片上操作。" : "以下参数已按应用和部署类型自动生成，可按实际情况修改。")
+            </div>
             <div class="row g-3">
-                <div class="col-md-4">
-                    <label class="form-label">选择版本</label>
-                    <select class="form-select" asp-for="Input.ReleaseId" asp-items="Model.ReleaseOptions" onchange="refreshRelease(this)">
-                        <option value="">请选择版本</option>
-                    </select>
-                    <span class="text-danger" asp-validation-for="Input.AppId"></span>
-                    <span class="text-danger" asp-validation-for="Input.ReleaseId"></span>
-                </div>
+                @if (!Model.IsEdit)
+                {
+                    <div class="col-md-4">
+                        <label class="form-label">选择版本</label>
+                        <select class="form-select" asp-for="Input.ReleaseId" asp-items="Model.ReleaseOptions" onchange="refreshRelease(this)">
+                            <option value="">请选择版本</option>
+                        </select>
+                        <span class="text-danger" asp-validation-for="Input.AppId"></span>
+                        <span class="text-danger" asp-validation-for="Input.ReleaseId"></span>
+                    </div>
+                }
                 <div class="col-md-4">
                     <label class="form-label">环境键</label>
                     <input class="form-control" asp-for="Input.EnvKey" placeholder="如 local/dev/prod" />

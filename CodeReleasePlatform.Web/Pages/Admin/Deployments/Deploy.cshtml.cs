@@ -652,6 +652,8 @@ public class DeployModel : PageModel
     /// </summary>
     private async Task<IActionResult> SaveEditAsync()
     {
+        ModelState.Remove("Input.ReleaseId");
+
         if (!ModelState.IsValid)
         {
             return Page();

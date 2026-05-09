@@ -1660,3 +1660,35 @@ ON rel_sql_package(version, edition);
 - 测试后端卡片切换 1.0.0 / 1.0.1。
 - 测试前端卡片切换版本。
 - 根据测试结果再决定是否增加后台任务和进度条。
+
+---
+
+## 阶段盘点（2026-05-09，部署卡片切换版本与 Codex 规范补充）
+
+### 已完成
+- `AGENTS.md` 追加 Codex 执行规范和执行记录规范。
+- 部署卡片空版本提示改为引导到版本管理添加到部署目录。
+- 编辑配置页在编辑模式隐藏版本选择，只保留隐藏 `Input.ReleaseId`。
+- 编辑配置页提示改为说明版本切换需返回部署卡片操作。
+- 编辑保存不再因 `Input.ReleaseId` 校验失败，且不修改部署版本。
+- 部署卡片切换失败时写入 `deployment_switch_prepared_release` 审计记录。
+- 已执行 `dotnet build CodeReleasePlatform.sln`：通过，0 warning，0 error。
+
+### 待补充
+- 后续可按实际使用反馈再优化部署卡片版本下拉的排序或展示信息。
+
+### 风险
+- 本次未跑复杂回归测试，仅执行一次 solution build。
+- 需用户后续在页面验证前端/后端卡片切换已准备版本的实际启动效果。
+
+### 下一步
+- 打开 `/Admin/Deployments?AppId=xxx` 验证卡片版本切换入口。
+- 打开 `/Admin/Deployments/Deploy?EnvId=xxx&Edit=1` 验证编辑模式不再显示版本选择。
+
+### 关键文件
+- `AGENTS.md`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml`
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
+- `Docs/phase-status.md`

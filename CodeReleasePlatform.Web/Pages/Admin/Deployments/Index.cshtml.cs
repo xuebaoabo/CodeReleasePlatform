@@ -847,6 +847,22 @@ public class IndexModel : PageModel
             deployment.ErrorMessage = ex.Message;
             deployment.FinishedAt = DateTime.Now;
             await _db.SaveChangesAsync();
+            await _auditLog.WriteAsync(
+                action: "deployment_switch_prepared_release",
+                targetType: "deployment",
+                targetId: deployment.Id,
+                httpContext: HttpContext,
+                detail: new
+                {
+                    appId,
+                    envId = env.Id,
+                    releaseId = release.Id,
+                    release.Version,
+                    preparedPath,
+                    release.PackageType,
+                    status = "failed",
+                    errorMessage = ex.Message
+                });
             TempData["DeploymentError"] = $"切换版本失败：{ex.Message}";
         }
 
