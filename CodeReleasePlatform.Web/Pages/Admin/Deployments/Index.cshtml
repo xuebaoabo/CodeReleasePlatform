@@ -1,4 +1,4 @@
-﻿@page "/Admin/Deployments"
+@page "/Admin/Deployments"
 @model CodeReleasePlatform.Web.Pages.Admin.Deployments.IndexModel
 @using CodeReleasePlatform.Web.Models
 @{
@@ -156,6 +156,37 @@
                                     <div class="text-muted">最近部署路径</div>
                                     <div class="text-break">@(string.IsNullOrWhiteSpace(card.LastDeployPath) ? "-" : card.LastDeployPath)</div>
                                 </div>
+                                <div class="mb-3">
+                                    <div class="text-muted">选择部署版本</div>
+                                    @if (!card.EnvId.HasValue)
+                                    {
+                                        <div class="text-muted small">请先通过新增部署创建环境配置。</div>
+                                    }
+                                    else if (card.PreparedReleaseOptions.Count == 0)
+                                    {
+                                        <div class="text-muted small">暂无已添加到部署目录的版本，请先到包管理中添加。</div>
+                                    }
+                                    else
+                                    {
+                                        <form method="post" asp-page-handler="SwitchPreparedRelease" data-switch-prepared-form>
+                                            <input type="hidden" name="AppId" value="@card.AppId" />
+                                            <input type="hidden" name="EnvId" value="@card.EnvId" />
+                                            <input type="hidden" name="PackageType" value="@card.PackageType" />
+                                            <div class="d-flex flex-wrap gap-2 align-items-start">
+                                                <select class="form-select form-select-sm" name="SelectedReleaseId" style="max-width:260px;">
+                                                    @foreach (var option in card.PreparedReleaseOptions)
+                                                    {
+                                                        <option value="@option.Id" selected="@(card.SelectedPreparedReleaseId == option.Id)">
+                                                            @option.Version@(option.IsCurrentRunning ? "（当前运行）" : "")
+                                                        </option>
+                                                    }
+                                                </select>
+                                                <button class="btn btn-outline-primary btn-sm" type="submit" data-switch-submit>切换到选中版本</button>
+                                                <span class="text-muted small d-none" data-switch-wait>正在切换版本，请稍候...</span>
+                                            </div>
+                                        </form>
+                                    }
+                                </div>
                                 @if (card.PackageType == (int)ReleasePackageType.Backend)
                                 {
                                     <div class="mb-3">
@@ -248,6 +279,22 @@
 
 @section Scripts {
     <script>
+        (() => {
+            document.querySelectorAll('[data-switch-prepared-form]').forEach((form) => {
+                form.addEventListener('submit', () => {
+                    const button = form.querySelector('[data-switch-submit]');
+                    const waitText = form.querySelector('[data-switch-wait]');
+                    if (button) {
+                        button.disabled = true;
+                        button.textContent = '切换中...';
+                    }
+                    if (waitText) {
+                        waitText.classList.remove('d-none');
+                    }
+                });
+            });
+        })();
+
         (() => {
             const panel = document.getElementById('backend-console-log-panel');
             if (!panel) {

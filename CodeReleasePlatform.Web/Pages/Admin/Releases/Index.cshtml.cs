@@ -16,14 +16,16 @@ public class IndexModel : PageModel
 {
     private readonly ReleaseDbContext _db;
     private readonly AuditLogService _auditLog;
+    private readonly ReleasePrepareService _releasePrepareService;
 
     /// <summary>
     /// 初始化发布列表页面模型依赖。
     /// </summary>
-    public IndexModel(ReleaseDbContext db, AuditLogService auditLog)
+    public IndexModel(ReleaseDbContext db, AuditLogService auditLog, ReleasePrepareService releasePrepareService)
     {
         _db = db;
         _auditLog = auditLog;
+        _releasePrepareService = releasePrepareService;
     }
 
     [BindProperty(SupportsGet = true)]
@@ -63,6 +65,10 @@ public class IndexModel : PageModel
         public string? PackageSha256 { get; set; }
         public string PackagePath { get; set; } = "";
         public int PackageType { get; set; }
+        public bool IsPrepared { get; set; }
+        public string? PreparedPath { get; set; }
+        public DateTime? PreparedAt { get; set; }
+        public string? PreparedBy { get; set; }
     }
 
     /// <summary>
@@ -118,11 +124,61 @@ public class IndexModel : PageModel
                 PackageSize = x.r.PackageSize,
                 PackageSha256 = x.r.PackageSha256,
                 PackagePath = x.r.PackagePath,
-                PackageType = x.r.PackageType
+                PackageType = x.r.PackageType,
+                IsPrepared = x.r.IsPrepared,
+                PreparedPath = x.r.PreparedPath,
+                PreparedAt = x.r.PreparedAt,
+                PreparedBy = x.r.PreparedBy
             })
             .Skip((PageNo - 1) * PageSize)
             .Take(PageSize)
             .ToListAsync();
+    }
+
+    /// <summary>
+    /// 将指定版本包添加或重新添加到部署目录。
+    /// </summary>
+    public async Task<IActionResult> OnPostPrepareAsync(long id)
+    {
+        if (!User.IsInRole(AppRoles.Admin) && !User.IsInRole(AppRoles.Software))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            var preparedPath = await _releasePrepareService.PrepareReleaseAsync(id, User.Identity?.Name ?? "system");
+            TempData["ReleaseMessage"] = $"已添加到部署目录：{preparedPath}";
+        }
+        catch (Exception ex)
+        {
+            TempData["ReleaseError"] = $"添加到部署目录失败：{ex.Message}";
+        }
+
+        return RedirectToPage(new { appId = AppId, Q, PackageType, PageNo, PageSize });
+    }
+
+    /// <summary>
+    /// 将指定版本包移出部署目录。
+    /// </summary>
+    public async Task<IActionResult> OnPostUnprepareAsync(long id)
+    {
+        if (!User.IsInRole(AppRoles.Admin) && !User.IsInRole(AppRoles.Software))
+        {
+            return Forbid();
+        }
+
+        try
+        {
+            var message = await _releasePrepareService.RemovePreparedReleaseAsync(id, User.Identity?.Name ?? "system");
+            TempData["ReleaseMessage"] = message;
+        }
+        catch (Exception ex)
+        {
+            TempData["ReleaseError"] = $"移出部署目录失败：{ex.Message}";
+        }
+
+        return RedirectToPage(new { appId = AppId, Q, PackageType, PageNo, PageSize });
     }
 
     /// <summary>

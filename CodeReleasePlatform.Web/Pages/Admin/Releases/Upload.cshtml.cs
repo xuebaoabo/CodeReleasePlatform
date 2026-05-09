@@ -20,15 +20,21 @@ public class UploadModel : PageModel
     private readonly ReleaseDbContext _db;
     private readonly StorageOptions _storage;
     private readonly AuditLogService _auditLog;
+    private readonly ReleasePrepareService _releasePrepareService;
 
     /// <summary>
     /// 初始化版本上传页面模型依赖。
     /// </summary>
-    public UploadModel(ReleaseDbContext db, IOptions<StorageOptions> storage, AuditLogService auditLog)
+    public UploadModel(
+        ReleaseDbContext db,
+        IOptions<StorageOptions> storage,
+        AuditLogService auditLog,
+        ReleasePrepareService releasePrepareService)
     {
         _db = db;
         _storage = storage.Value;
         _auditLog = auditLog;
+        _releasePrepareService = releasePrepareService;
     }
 
     public SelectList AppOptions { get; set; } = default!;
@@ -51,6 +57,8 @@ public class UploadModel : PageModel
 
         [Required]
         public IFormFile ZipFile { get; set; } = default!;
+
+        public bool PrepareAfterUpload { get; set; }
 
         public string? ManifestJson { get; set; }
     }
@@ -163,6 +171,19 @@ public class UploadModel : PageModel
             detail: new { appId = rel.AppId, appKey, rel.Version, rel.PackageType, rel.PackageSize });
 
         ResultMessage = $"上传成功：{appKey}/{version}，size={size} bytes";
+        if (Input.PrepareAfterUpload)
+        {
+            try
+            {
+                var preparedPath = await _releasePrepareService.PrepareReleaseAsync(rel.Id, op);
+                ResultMessage = $"上传成功，并已添加到部署目录：{preparedPath}";
+            }
+            catch (Exception ex)
+            {
+                ResultMessage = $"上传成功，但添加到部署目录失败：{ex.Message}";
+            }
+        }
+
         return Page();
     }
 

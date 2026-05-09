@@ -84,9 +84,23 @@ public class IndexModel : PageModel
         public string? StderrLogText { get; set; }
         public bool HasLogWindow { get; set; }
         public long? LastDeploymentId { get; set; }
+        public long? LastReleaseId { get; set; }
         public int? LastStatus { get; set; }
+        public long? SelectedPreparedReleaseId { get; set; }
+        public List<PreparedReleaseOption> PreparedReleaseOptions { get; set; } = new();
         public string StatusBadge { get; set; } = "";
         public bool HasDeployment => LastDeploymentId.HasValue;
+    }
+
+    /// <summary>
+    /// 已添加到部署目录的版本下拉选项。
+    /// </summary>
+    public class PreparedReleaseOption
+    {
+        public long Id { get; set; }
+        public string Version { get; set; } = "";
+        public string PreparedPath { get; set; } = "";
+        public bool IsCurrentRunning { get; set; }
     }
 
     [BindProperty]
@@ -103,6 +117,15 @@ public class IndexModel : PageModel
 
     [BindProperty]
     public long DeleteEnvId { get; set; }
+
+    [BindProperty]
+    public long EnvId { get; set; }
+
+    [BindProperty]
+    public long SelectedReleaseId { get; set; }
+
+    [BindProperty]
+    public int PackageType { get; set; }
 
     // 加载应用列表或指定应用的前后端部署卡片。
     /// <summary>
@@ -455,6 +478,7 @@ public class IndexModel : PageModel
         var idList = latestIds.Select(x => x.DeploymentId).ToList();
         if (idList.Count == 0)
         {
+            await LoadPreparedReleaseOptionsAsync(app, cards);
             return;
         }
 
@@ -466,6 +490,7 @@ public class IndexModel : PageModel
             .Select(d => new
             {
                 d.Id,
+                d.ReleaseId,
                 d.Status,
                 d.DeployPath,
                 d.PublicUrl,
@@ -494,12 +519,76 @@ public class IndexModel : PageModel
             card.BaseUrl = deployment.BaseUrl;
             card.PublicUrl = deployment.PublicUrl;
             card.LastVersion = deployment.Version;
+            card.LastReleaseId = deployment.ReleaseId;
             card.LastDeployPath = deployment.DeployPath;
             card.StartCommand = deployment.StartCommand;
             card.LastDeploymentId = deployment.Id;
             card.LastStatus = deployment.Status;
             card.StatusBadge = BuildStatusBadge(deployment.Status);
             card.HasLogWindow = card.PackageType == (int)ReleasePackageType.Backend;
+        }
+
+        await LoadPreparedReleaseOptionsAsync(app, cards);
+    }
+
+    /// <summary>
+    /// 加载前端和后端卡片可切换的已预解压版本。
+    /// </summary>
+    private async Task LoadPreparedReleaseOptionsAsync(RelApp app, Dictionary<int, DeploymentAreaCard> cards)
+    {
+        var activeDeployments = await _db.RelDeployments
+            .AsNoTracking()
+            .Include(d => d.Release)
+            .Include(d => d.Env)
+            .Where(d => d.Release.AppId == app.Id
+                && (d.Status == (int)DeploymentStatus.Running || d.Status == (int)DeploymentStatus.Success)
+                && (d.Env.EnvScope == (int)EnvironmentScope.Backend || d.Env.EnvScope == (int)EnvironmentScope.Frontend))
+            .OrderByDescending(d => d.Id)
+            .Select(d => new
+            {
+                d.ReleaseId,
+                d.Env.EnvScope
+            })
+            .ToListAsync();
+
+        var activeReleaseIds = activeDeployments
+            .GroupBy(d => d.EnvScope)
+            .ToDictionary(g => g.Key, g => g.First().ReleaseId);
+
+        var preparedReleases = await _db.RelReleases
+            .AsNoTracking()
+            .Where(r => r.AppId == app.Id
+                && !r.IsDeleted
+                && r.IsPrepared
+                && r.PreparedPath != null
+                && r.PreparedPath != ""
+                && (r.PackageType == (int)ReleasePackageType.Backend || r.PackageType == (int)ReleasePackageType.Frontend))
+            .OrderByDescending(r => r.Id)
+            .Select(r => new
+            {
+                r.Id,
+                r.Version,
+                r.PackageType,
+                PreparedPath = r.PreparedPath!
+            })
+            .ToListAsync();
+
+        foreach (var card in cards.Values)
+        {
+            var options = preparedReleases
+                .Where(r => r.PackageType == card.PackageType)
+                .Select(r => new PreparedReleaseOption
+                {
+                    Id = r.Id,
+                    Version = r.Version,
+                    PreparedPath = r.PreparedPath,
+                    IsCurrentRunning = activeReleaseIds.TryGetValue(card.EnvScope, out var activeReleaseId) && activeReleaseId == r.Id
+                })
+                .ToList();
+
+            card.PreparedReleaseOptions = options;
+            var currentRunning = options.FirstOrDefault(x => x.IsCurrentRunning);
+            card.SelectedPreparedReleaseId = currentRunning?.Id ?? options.FirstOrDefault()?.Id;
         }
     }
 
@@ -606,6 +695,162 @@ public class IndexModel : PageModel
         }
 
         return RedirectToIndex();
+    }
+
+    /// <summary>
+    /// 将部署卡片切换到已添加到部署目录的指定版本。
+    /// </summary>
+    public async Task<IActionResult> OnPostSwitchPreparedReleaseAsync()
+    {
+        var appId = AppId ?? 0;
+        if (appId <= 0 || EnvId <= 0 || SelectedReleaseId <= 0)
+        {
+            TempData["DeploymentError"] = "切换版本参数不完整。";
+            return appId > 0
+                ? RedirectToPage("/Admin/Deployments/Index", new { AppId = appId })
+                : RedirectToPage("/Admin/Deployments/Index");
+        }
+
+        if (PackageType != (int)ReleasePackageType.Backend && PackageType != (int)ReleasePackageType.Frontend)
+        {
+            TempData["DeploymentError"] = "部署包类型不正确。";
+            return RedirectToPage("/Admin/Deployments/Index", new { AppId = appId });
+        }
+
+        var env = await _db.RelEnvironments.FirstOrDefaultAsync(e => e.Id == EnvId);
+        if (env == null)
+        {
+            TempData["DeploymentError"] = "环境不存在。";
+            return RedirectToPage("/Admin/Deployments/Index", new { AppId = appId });
+        }
+
+        var expectedScope = PackageType == (int)ReleasePackageType.Frontend
+            ? (int)EnvironmentScope.Frontend
+            : (int)EnvironmentScope.Backend;
+        if (env.AppId != appId || env.EnvScope != expectedScope)
+        {
+            TempData["DeploymentError"] = "环境与应用或部署类型不匹配。";
+            return RedirectToPage("/Admin/Deployments/Index", new { AppId = appId });
+        }
+
+        var release = await _db.RelReleases
+            .Include(r => r.App)
+            .FirstOrDefaultAsync(r => r.Id == SelectedReleaseId);
+        if (release == null || release.IsDeleted)
+        {
+            TempData["DeploymentError"] = "版本不存在或已删除。";
+            return RedirectToPage("/Admin/Deployments/Index", new { AppId = appId });
+        }
+
+        if (release.AppId != appId)
+        {
+            TempData["DeploymentError"] = "版本与应用不匹配。";
+            return RedirectToPage("/Admin/Deployments/Index", new { AppId = appId });
+        }
+
+        if (release.PackageType != PackageType)
+        {
+            TempData["DeploymentError"] = "版本包类型与部署卡片不一致。";
+            return RedirectToPage("/Admin/Deployments/Index", new { AppId = appId });
+        }
+
+        if (!release.IsPrepared || string.IsNullOrWhiteSpace(release.PreparedPath))
+        {
+            TempData["DeploymentError"] = "该版本尚未添加到部署目录。";
+            return RedirectToPage("/Admin/Deployments/Index", new { AppId = appId });
+        }
+
+        var preparedPath = release.PreparedPath.Trim();
+        if (!Directory.Exists(preparedPath))
+        {
+            TempData["DeploymentError"] = $"预解压目录不存在：{preparedPath}";
+            return RedirectToPage("/Admin/Deployments/Index", new { AppId = appId });
+        }
+
+        var latest = await _db.RelDeployments
+            .AsNoTracking()
+            .Where(d => d.EnvId == env.Id)
+            .OrderByDescending(d => d.Id)
+            .FirstOrDefaultAsync();
+        var startCommand = string.IsNullOrWhiteSpace(latest?.StartCommand)
+            ? env.StartCommand
+            : latest.StartCommand;
+        var op = User.Identity?.Name ?? "system";
+        var deployment = new RelDeployment
+        {
+            ReleaseId = release.Id,
+            EnvId = env.Id,
+            Status = (int)DeploymentStatus.Pending,
+            DeployPath = preparedPath,
+            PublicUrl = string.IsNullOrWhiteSpace(latest?.PublicUrl) ? env.BaseUrl : latest.PublicUrl,
+            BackendPort = latest?.BackendPort,
+            BackendHost = latest?.BackendHost,
+            FrontendHost = latest?.FrontendHost,
+            FrontendPort = latest?.FrontendPort,
+            NginxExePath = latest?.NginxExePath,
+            NginxConfText = latest?.NginxConfText,
+            StartCommand = release.PackageType == (int)ReleasePackageType.Backend ? startCommand : null,
+            Operator = op,
+            StartedAt = DateTime.Now
+        };
+
+        _db.RelDeployments.Add(deployment);
+        await _db.SaveChangesAsync();
+
+        try
+        {
+            if (release.PackageType == (int)ReleasePackageType.Frontend)
+            {
+                if (string.IsNullOrWhiteSpace(deployment.NginxExePath))
+                {
+                    throw new InvalidOperationException("nginx.exe 路径为空，无法启动前端。");
+                }
+
+                await _deploymentService.StartExistingFrontendAsync(release, env, deployment, preparedPath);
+            }
+            else
+            {
+                if (string.IsNullOrWhiteSpace(startCommand))
+                {
+                    throw new InvalidOperationException("启动命令为空，无法启动后端。");
+                }
+
+                if (IsInvalidBackendStartCommand(startCommand))
+                {
+                    throw new InvalidOperationException(BackendStartCommandMessage);
+                }
+
+                deployment.StartCommand = startCommand;
+                await _deploymentService.StartExistingAsync(release, env, deployment, preparedPath, startCommand);
+            }
+
+            await _auditLog.WriteAsync(
+                action: "deployment_switch_prepared_release",
+                targetType: "deployment",
+                targetId: deployment.Id,
+                httpContext: HttpContext,
+                detail: new
+                {
+                    appId,
+                    envId = env.Id,
+                    releaseId = release.Id,
+                    release.Version,
+                    preparedPath,
+                    release.PackageType
+                });
+
+            TempData["DeploymentMessage"] = $"已切换到版本 {release.Version}。";
+        }
+        catch (Exception ex)
+        {
+            deployment.Status = (int)DeploymentStatus.Failed;
+            deployment.ErrorMessage = ex.Message;
+            deployment.FinishedAt = DateTime.Now;
+            await _db.SaveChangesAsync();
+            TempData["DeploymentError"] = $"切换版本失败：{ex.Message}";
+        }
+
+        return RedirectToPage("/Admin/Deployments/Index", new { AppId = appId });
     }
 
     /// <summary>

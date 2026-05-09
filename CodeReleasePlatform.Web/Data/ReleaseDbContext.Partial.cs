@@ -78,6 +78,17 @@ public partial class ReleaseDbContext
 
             entity.Property(e => e.PackageType)
                 .HasColumnName("package_type");
+            entity.Property(e => e.IsPrepared)
+                .HasDefaultValue(false)
+                .HasColumnName("is_prepared");
+            entity.Property(e => e.PreparedPath)
+                .HasMaxLength(512)
+                .HasColumnName("prepared_path");
+            entity.Property(e => e.PreparedAt)
+                .HasColumnName("prepared_at");
+            entity.Property(e => e.PreparedBy)
+                .HasMaxLength(64)
+                .HasColumnName("prepared_by");
         });
 
         modelBuilder.Entity<RelDeployment>(entity =>

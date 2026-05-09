@@ -1,4 +1,4 @@
-﻿@page "/Admin/Releases/Upload"
+@page "/Admin/Releases/Upload"
 @model CodeReleasePlatform.Web.Pages.Admin.Releases.UploadModel
 @{
     Layout = "_AdminLayout";
@@ -30,7 +30,15 @@
         <label class="form-label">Zip 文件</label>
         <input class="form-control" type="file" asp-for="Input.ZipFile" />
         <span class="text-danger" asp-validation-for="Input.ZipFile"></span>
-        <div class="form-text">仅保存 zip 到磁盘，并写入 rel_release（暂不做解压/部署）。</div>
+        <div class="form-text">保存 zip 到磁盘，并写入 rel_release。</div>
+    </div>
+
+    <div class="mb-2">
+        <label class="form-check">
+            <input class="form-check-input" asp-for="Input.PrepareAfterUpload" />
+            <span class="form-check-label">添加到部署目录</span>
+        </label>
+        <div class="form-text">勾选后，上传成功会把该版本包预解压到部署目录，后续可在部署卡片中直接切换启动。</div>
     </div>
 
     <div class="mb-3">

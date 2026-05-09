@@ -1,4 +1,4 @@
-﻿@page "/Admin/Releases"
+@page "/Admin/Releases"
 @model CodeReleasePlatform.Web.Pages.Admin.Releases.IndexModel
 @using CodeReleasePlatform.Web.Models
 @using CodeReleasePlatform.Web.Security
@@ -27,6 +27,15 @@
         }
     </div>
 </div>
+
+@if (TempData["ReleaseMessage"] is string releaseMessage && !string.IsNullOrWhiteSpace(releaseMessage))
+{
+    <div class="alert alert-success mt-2">@releaseMessage</div>
+}
+@if (TempData["ReleaseError"] is string releaseError && !string.IsNullOrWhiteSpace(releaseError))
+{
+    <div class="alert alert-danger mt-2">@releaseError</div>
+}
 
 <div class="card mb-3 mt-2">
     <div class="card-body">
@@ -75,13 +84,14 @@
             <th>包大小</th>
             <th>Sha256</th>
             <th>包路径</th>
+            <th>部署目录状态</th>
             <th></th>
         </tr>
     </thead>
     <tbody>
         @if (Model.Items.Count == 0)
         {
-            <tr><td colspan="8" class="text-muted">暂无记录</td></tr>
+            <tr><td colspan="9" class="text-muted">暂无记录</td></tr>
         }
         else
         {
@@ -111,12 +121,57 @@
                     <td>@(r.PackageSize?.ToString() ?? "-")</td>
                     <td style="max-width:220px; word-break:break-all;">@r.PackageSha256</td>
                     <td style="max-width:260px; word-break:break-all;">@r.PackagePath</td>
+                    <td style="max-width:300px; word-break:break-all;">
+                        @if (r.IsPrepared)
+                        {
+                            <span class="badge bg-success">已添加</span>
+                            <div class="small text-muted mt-1">@r.PreparedPath</div>
+                            @if (r.PreparedAt.HasValue || !string.IsNullOrWhiteSpace(r.PreparedBy))
+                            {
+                                <div class="small text-muted">
+                                    @(r.PreparedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-")
+                                    @if (!string.IsNullOrWhiteSpace(r.PreparedBy))
+                                    {
+                                        <span> / @r.PreparedBy</span>
+                                    }
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">未添加</span>
+                        }
+                    </td>
                     <td>
-                        <div class="d-flex gap-2">
+                        <div class="d-flex flex-wrap gap-2">
                             <a class="btn btn-sm btn-outline-primary"
                                href="/Admin/Releases?handler=Download&id=@r.Id&appId=@Model.AppId">下载</a>
                             @if (canManage)
                             {
+                                @if (r.PackageType != (int)ReleasePackageType.Database)
+                                {
+                                    <form method="post" asp-page-handler="Prepare" asp-route-id="@r.Id" asp-route-appId="@Model.AppId"
+                                          onsubmit="const b=this.querySelector('[data-loading-text]'); b.disabled=true; b.innerText=b.dataset.loadingText; return true;">
+                                        <input type="hidden" name="Q" value="@Model.Q" />
+                                        <input type="hidden" name="PackageType" value="@Model.PackageType" />
+                                        <input type="hidden" name="PageNo" value="@Model.PageNo" />
+                                        <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                        <button type="submit" class="btn btn-sm btn-outline-success" data-loading-text="处理中...">
+                                            @(r.IsPrepared ? "重新添加" : "添加到部署目录")
+                                        </button>
+                                    </form>
+                                }
+                                @if (r.IsPrepared)
+                                {
+                                    <form method="post" asp-page-handler="Unprepare" asp-route-id="@r.Id" asp-route-appId="@Model.AppId"
+                                          onsubmit="if (!confirm('确认移出部署目录？会删除该版本的预解压目录，但不会删除原始上传包。')) return false; const b=this.querySelector('[data-loading-text]'); b.disabled=true; b.innerText=b.dataset.loadingText; return true;">
+                                        <input type="hidden" name="Q" value="@Model.Q" />
+                                        <input type="hidden" name="PackageType" value="@Model.PackageType" />
+                                        <input type="hidden" name="PageNo" value="@Model.PageNo" />
+                                        <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                        <button type="submit" class="btn btn-sm btn-outline-warning" data-loading-text="处理中...">移出部署目录</button>
+                                    </form>
+                                }
                                 <form method="post" asp-page-handler="Delete" asp-route-id="@r.Id" asp-route-appId="@Model.AppId"
                                       onsubmit="return confirm('确认删除该版本包吗？');">
                                     <input type="hidden" name="Q" value="@Model.Q" />

@@ -103,6 +103,7 @@ builder.Services.Configure<InstallerBuildOptions>(builder.Configuration.GetSecti
 
 // Deployment related services
 builder.Services.AddScoped<CodeReleasePlatform.Web.Services.DeploymentService>();
+builder.Services.AddScoped<ReleasePrepareService>();
 builder.Services.AddScoped<CodeReleasePlatform.Web.Services.InstallerPackageService>();
 builder.Services.AddScoped<AdminUserAuthService>();
 builder.Services.AddScoped<AuditLogService>();

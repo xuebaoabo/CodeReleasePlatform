@@ -1612,3 +1612,51 @@ ON rel_sql_package(version, edition);
 
 ### 下一步
 - 继续测试后端程序控制台输出刷新体验。
+
+---
+
+## 阶段盘点（2026-05-09，版本包预解压与卡片切换版本）
+
+### 已完成
+- rel_release 增加预解压状态字段：`is_prepared`、`prepared_path`、`prepared_at`、`prepared_by`。
+- 上传版本时支持勾选“添加到部署目录”。
+- 包管理列表支持添加/重新添加到部署目录。
+- 包管理列表支持移出部署目录，并保护运行中版本不被移出。
+- 部署卡片支持选择已添加到部署目录的版本。
+- 部署卡片支持“切换到选中版本”。
+- 切换版本时不再解压 zip，直接使用 `prepared_path` 启动。
+- 切换过程显示等待状态。
+- 切换成功后跳转回部署管理应用详情页：`/Admin/Deployments?AppId={appId}`。
+- 已完成编译校验：`dotnet build CodeReleasePlatform.sln` 通过（0 warning，0 error）。
+- 关键文件路径：
+  - `CodeReleasePlatform.Web/Models/RelRelease.Partial.cs`
+  - `CodeReleasePlatform.Web/Data/ReleaseDbContext.Partial.cs`
+  - `CodeReleasePlatform.Web/Services/ReleasePrepareService.cs`
+  - `CodeReleasePlatform.Web/Program.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Releases/Upload.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Releases/Upload.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Releases/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Releases/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+  - `Docs/sql/20260509_add_release_prepared_fields.sql`
+  - `Docs/phase-status.md`
+
+### 待补充
+- 当前没有后台进度条，切换版本为同步等待。
+- 当前只支持预解压 zip 到本地部署目录。
+- 后续可考虑部署目录磁盘清理策略。
+- 后续可考虑显示各版本目录占用空间。
+
+### 风险
+- 如果 `prepared_path` 被人工删除，切换版本会失败。
+- 如果移出部署目录时误删目录，历史部署无法从该目录回滚。
+- 如果版本包很大，添加到部署目录时页面会等待较久。
+- 移出部署目录不会删除原始上传包。
+
+### 下一步
+- 测试上传时添加到部署目录。
+- 测试包管理列表添加/移出部署目录。
+- 测试后端卡片切换 1.0.0 / 1.0.1。
+- 测试前端卡片切换版本。
+- 根据测试结果再决定是否增加后台任务和进度条。
