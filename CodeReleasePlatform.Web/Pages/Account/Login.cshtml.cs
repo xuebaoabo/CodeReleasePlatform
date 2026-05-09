@@ -86,13 +86,14 @@ public class LoginModel : PageModel
             return Page();
         }
 
-        await _authService.UpdateLastLoginAsync(user.Id);
+        var authVersion = await _authService.UpdateLastLoginAsync(user.Id);
 
         var claims = new List<Claim>
         {
             new(ClaimTypes.NameIdentifier, user.Id.ToString()),
             new(ClaimTypes.Name, user.DisplayName ?? user.Username),
-            new(ClaimTypes.Role, AdminUserAuthService.NormalizeRole(user.RoleCode))
+            new(ClaimTypes.Role, AdminUserAuthService.NormalizeRole(user.RoleCode)),
+            new(AuthClaimTypes.AuthVersion, authVersion.Ticks.ToString())
         };
 
         var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);

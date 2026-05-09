@@ -9,15 +9,18 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-// TODO: using ...Data;
-
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
 {
     /// <summary>
-    /// 瀛楀吀椤瑰垪琛ㄩ〉闈㈡ā鍨嬶紝璐熻矗绛涢€変笌鍒嗛〉灞曠ず銆?    /// </summary>
+    /// 字典项列表页面模型，负责筛选与分页展示。
+    /// </summary>
     public class IndexModel : PageModel
     {
-        private readonly ReleaseDbContext _db; // TODO
+        private readonly ReleaseDbContext _db;
+
+        /// <summary>
+        /// 初始化字典项列表页面模型依赖。
+        /// </summary>
         public IndexModel(ReleaseDbContext db) => _db = db;
 
         [BindProperty(SupportsGet = true)]
@@ -47,6 +50,9 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
 
         public List<ItemRow> Items { get; set; } = new();
 
+        /// <summary>
+        /// 字典项列表行视图模型。
+        /// </summary>
         public class ItemRow
         {
             public long Id { get; set; }
@@ -59,7 +65,8 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
         }
 
         /// <summary>
-        /// 鍔犺浇瀛楀吀椤瑰垪琛ㄦ暟鎹€?        /// </summary>
+        /// 加载字典项列表数据。
+        /// </summary>
         public async Task<IActionResult> OnGetAsync()
         {
             PageNo = PagingHelper.NormalizePageNo(PageNo);

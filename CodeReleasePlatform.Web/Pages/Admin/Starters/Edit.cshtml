@@ -2,11 +2,11 @@
 @model CodeReleasePlatform.Web.Pages.Admin.Starters.EditModel
 @{
     Layout = "_AdminLayout";
-    ViewData["Title"] = "编辑启动器包";
+    ViewData["Title"] = Model.IsCreate ? "上传启动器包" : "编辑启动器包";
 }
 
 <div class="d-flex justify-content-between align-items-center">
-    <h4>编辑启动器包</h4>
+    <h4>@ViewData["Title"]</h4>
     <a class="btn btn-outline-secondary btn-sm" href="/Admin/Starters">返回列表</a>
 </div>
 
@@ -25,7 +25,7 @@
                 <span class="text-danger" asp-validation-for="Input.Description"></span>
             </div>
             <div class="col-md-12">
-                <label class="form-label">替换启动器 zip（可选）</label>
+                <label class="form-label">@(Model.IsCreate ? "启动器 zip" : "替换启动器 zip（可选）")</label>
                 <input class="form-control" type="file" asp-for="Input.ZipFile" />
                 <span class="text-danger" asp-validation-for="Input.ZipFile"></span>
             </div>
@@ -38,7 +38,7 @@
         </div>
     </div>
     <div class="card-footer d-flex gap-2">
-        <button class="btn btn-primary" type="submit">保存</button>
+        <button class="btn btn-primary" type="submit">@(Model.IsCreate ? "上传" : "保存")</button>
         <a class="btn btn-outline-secondary" href="/Admin/Starters">取消</a>
     </div>
 </form>

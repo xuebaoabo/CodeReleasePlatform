@@ -1151,3 +1151,212 @@ ON rel_sql_package(version, edition);
 1. 按同一规范迁移 `SqlPackages`（新增/编辑合并）。
 2. 迁移 `Starters`（新增/编辑合并）。
 3. 评估 `Installers` 是否保留生成页独立语义，或补统一编辑入口。
+
+---
+
+## 阶段盘点（2026-04-24，项目代码逻辑梳理）
+
+### 已完成
+- 已完成项目代码结构与业务逻辑梳理，覆盖启动配置、DbContext 映射、服务层、后台页面处理器与权限菜单。
+- 确认当前项目定位：基于 ASP.NET Core Razor Pages + EF Core + SQL Server 的代码版本发布、下载、部署与安装器生成后台。
+- 本次未修改业务代码；仅更新续接文档。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Program.cs`
+  - `CodeReleasePlatform.Web/Data/ReleaseDbContext.cs`
+  - `CodeReleasePlatform.Web/Data/ReleaseDbContext.Partial.cs`
+  - `CodeReleasePlatform.Web/Services/DeploymentService.cs`
+  - `CodeReleasePlatform.Web/Services/InstallerPackageService.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/*`
+  - `Docs/phase-status.md`
+
+### 待补充
+- `SqlPackages`、`Starters` 仍是独立 Create/Edit 页面，尚未迁移为统一新增/编辑复用页。
+- `Installers` 目前以生成页为主，尚未建设安装器编辑或重新生成的统一入口。
+- `field` 角色目前通过版本列表和安装器列表下载，尚未建设独立“下载中心”聚合页。
+- 用户停用尚未做“至少保留 1 个启用管理员”的硬校验，重置密码/停用后也未强制旧会话失效。
+- 权限不足仍跳转登录页，尚未提供独立 403 页面。
+
+### 风险
+- 仍有部分历史源码注释存在乱码或 TODO 占位，主要集中在 `DeploymentService`、`Deployments`、`Apps`、`Dicts` 等旧文件，影响维护阅读。
+- `Apps/Delete` 会硬删除应用及关联版本、环境、部署、安装器记录，和其他模块大量使用软删的策略不一致，误操作风险较高。
+- `InstallerRuntime` 上传后会直接写入 `appsettings.json`，部署环境若只读或多实例运行，可能产生配置写入失败或实例不一致。
+- `appsettings.json` 当前包含本地 SQL Server `sa` 密码示例，生产部署需改为环境变量或机密配置。
+- `SqlPackages/Edit` 当前未写审计日志，且类/方法注释不完整，不符合后续新增/修改规范。
+
+### 下一步
+1. 优先清理历史乱码注释与 TODO，占用小但能显著降低维护成本。
+2. 将 `SqlPackages`、`Starters` 迁移为列表页 + 统一 Edit 页结构，并补齐审计与注释规范。
+3. 收敛删除策略：优先把 `Apps/Delete` 改为禁用或软删，避免级联硬删除。
+4. 增加独立 403 页面与下载中心页，改善 `field` 角色使用体验。
+5. 评估 `InstallerRuntime` 配置更新方式，避免运行时直接改写 `appsettings.json` 带来的部署风险。
+
+---
+
+## 阶段盘点（2026-04-24，补齐未完成项）
+
+### 已完成
+- 已新增全局编码规范 skill：`C:\Users\13959\.codex\skills\coding-ground-rules\SKILL.md`，写入三条规则：拒绝复杂逻辑、公共方法集中复用、中文注释与 UTF-8 编码。
+- 已新增公共上传工具 `FileUploadHelper`，统一上传文件落盘与 SHA256 计算，并在 SQL 安装包、启动器包页面复用。
+- 已将 `SqlPackages` 改为列表页 + 统一新增/编辑页，旧 `/Create` 路由保留兼容跳转提示；编辑动作已补审计日志。
+- 已将 `Starters` 改为列表页 + 统一新增/编辑页，旧 `/Create` 路由保留兼容跳转提示。
+- 已新增 `/Account/AccessDenied`，权限不足不再跳回登录页。
+- 已新增 `/Admin/Downloads` 下载中心，聚合版本包和安装器包下载入口，便于 `field` 角色使用。
+- 已在安装器列表增加“重新生成”能力：非 SQL 安装器可基于原前端包、后端包、启动器包和 startConfig 生成新记录；包含 SQL 配置的安装器会提示回生成页重新选择 SQL 参数。
+- 已增强用户安全：
+  - 至少保留 1 个启用的 `admin` 账号；
+  - 停用、改密、角色变更、账号信息更新后旧 Cookie 会失效。
+- 已将应用“删除”收敛为“停用”，保留历史版本、环境、部署和安装器记录，避免级联硬删除。
+- 已清理项目代码中的主要历史乱码注释与 TODO 占位。
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web/CodeReleasePlatform.Web.csproj -o ./artifacts/build-check -p:UseAppHost=false` 通过（0 warning，0 error）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Infrastructure/FileUploadHelper.cs`
+  - `CodeReleasePlatform.Web/Security/AuthClaimTypes.cs`
+  - `CodeReleasePlatform.Web/Program.cs`
+  - `CodeReleasePlatform.Web/Pages/Account/AccessDenied.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Account/AccessDenied.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Downloads/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Downloads/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/SqlPackages/*`
+  - `CodeReleasePlatform.Web/Pages/Admin/Starters/*`
+  - `CodeReleasePlatform.Web/Pages/Admin/Installers/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Installers/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Users/*`
+  - `CodeReleasePlatform.Web/Pages/Admin/Apps/Delete.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Apps/Delete.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Shared/_AdminLayout.cshtml`
+
+### 待补充
+- `InstallerRuntime` 仍会直接更新 `appsettings.json` 中的运行时路径；后续可改为数据库配置或独立配置表。
+- 安装器重新生成暂不自动复用 SQL 安装参数，因为现有 `rel_installer_package` 未保存 SQL 包 ID 和初始化脚本来源。
+- 下载中心当前按版本包和安装器包并列分页，后续可按实际使用习惯拆成独立分页或增加类型筛选。
+
+### 风险
+- Cookie 校验每次请求会查一次 `rel_admin_user`，数据量小影响很低；如后续访问量增大，可增加短缓存。
+- `Apps/Delete` 旧路由语义仍叫 Delete，但实际执行停用；后续可新增 `/Disable` 路由并逐步移除旧路由。
+- 旧 `/Create` 页面仍存在但只作兼容提示；外部书签不会报错，但建议后续文档统一指向 `/Edit`。
+
+### 下一步
+1. 将安装器 SQL 相关参数持久化到安装器记录，支持带 SQL 配置的完整重新生成。
+2. 评估把 `InstallerRuntime` 路径配置迁移到数据库，避免运行时改写 `appsettings.json`。
+3. 下载中心按现场使用反馈补充类型筛选、批量下载或更清晰的版本说明。
+
+---
+
+## 阶段盘点（2026-04-25，配置安全、SQL 安装器持久化与部署回滚）
+
+### 已完成
+- 已将安装器运行时路径从运行时改写 `appsettings.json` 改为写入数据库配置表 `rel_system_setting`，安装器构建优先读取数据库配置。
+- 已新增系统检查页面 `/Admin/SystemCheck`，用于检查默认弱口令连接串、关键表、关键字段和唯一索引是否存在。
+- 已将 `appsettings.json` 中示例连接串密码改为 `CHANGE_ME`，并将 `Installer:RuntimeExePath` 置空，避免仓库内保留本地真实路径。
+- 已新增安装器 SQL 参数持久化字段，生成安装器时保存 SQL 包、实例名、端口、数据库名、初始化脚本路径和加密后的 SA 密码。
+- 已增强安装器“重新生成”：可复用已保存的 SQL 配置完整重新生成；历史未持久化 SQL 参数的安装器会给出明确提示。
+- 已新增部署前检查：部署记录落库前先检查部署目录、nginx.exe 文件和端口，减少 Pending 脏记录。
+- 已在部署管理环境卡片增加“回滚”按钮，可启动上一条可复用部署记录，并写入 `deployment_rollback` 审计日志。
+- 已新增数据库增量脚本：`Docs/sql/20260425_add_system_settings_and_installer_sql_config.sql`。
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.sln` 通过（0 warning，0 error）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/appsettings.json`
+  - `CodeReleasePlatform.Web/Program.cs`
+  - `CodeReleasePlatform.Web/Data/ReleaseDbContext.Partial.cs`
+  - `CodeReleasePlatform.Web/Models/RelInstallerPackage.cs`
+  - `CodeReleasePlatform.Web/Models/RelSystemSetting.cs`
+  - `CodeReleasePlatform.Web/Security/SystemSettingKeys.cs`
+  - `CodeReleasePlatform.Web/Services/SystemSettingService.cs`
+  - `CodeReleasePlatform.Web/Services/InstallerPackageService.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/InstallerRuntime/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/SystemCheck/*`
+  - `CodeReleasePlatform.Web/Pages/Admin/Installers/Create.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Installers/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Infrastructure/DeploymentPrecheckHelper.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Shared/_AdminLayout.cshtml`
+  - `Docs/sql/20260425_add_system_settings_and_installer_sql_config.sql`
+
+### 待补充
+- 目标数据库需要执行 `Docs/sql/20260425_add_system_settings_and_installer_sql_config.sql`，否则新配置表和安装器 SQL 字段不可用。
+- 需要在 `/Admin/InstallerRuntime` 重新上传或保存安装器运行时 EXE 路径，填充 `rel_system_setting`。
+- 需要用真实 SQL 安装器配置做一次端到端生成与重新生成验证。
+- 系统检查页面目前覆盖核心结构，后续可增加 DataProtection Key 持久化、运行时 EXE 路径和存储目录可写性检查。
+
+### 风险
+- `appsettings.json` 中的 `CHANGE_ME` 只是占位，真实环境必须用环境变量或安全配置覆盖连接串。
+- 新增 SA 密码加密依赖 ASP.NET Core DataProtection；多实例部署时需配置共享 KeyRing，否则旧实例加密的新实例可能无法解密。
+- 部署前端口检查为避免误拦截正在运行的同应用同作用域旧版本，会跳过该场景的端口占用检查；真实冲突仍可能在启动阶段暴露。
+- 未执行数据库增量脚本时，安装器生成、重新生成和系统检查会因缺表/缺字段失败。
+
+### 下一步
+1. 在 `code_release_platform` 库执行 `Docs/sql/20260425_add_system_settings_and_installer_sql_config.sql`。
+2. 重新配置真实连接串与安装器运行时 EXE 路径，并打开 `/Admin/SystemCheck` 验证结构与配置状态。
+3. 用含 SQL Server 的安装器做“生成 -> 下载 -> 重新生成”完整验证。
+4. 用前端和后端各做一次部署，确认部署前检查、日志、停止和回滚链路都能正常工作。
+
+---
+
+## 阶段盘点（2026-04-25，安装器运行时与启动器纳入平台管理）
+
+### 已完成
+- 已新增改造计划文档：`Docs/installcode-startprogram-platform-plan.md`。
+- `InstallCode` 已支持平台追加 payload 协议：
+  - 识别 EXE 尾部 `CRPZP001` trailer；
+  - 解压平台生成的 `payload.zip` 到运行时 `Resources`；
+  - `ManifestLoader` 优先读取 `Resources/install.manifest.json`，并兼容旧嵌入资源。
+- `InstallCode` 已补充 `sqlserver` 安装项执行：
+  - 支持 exe/zip SQL Server 安装包；
+  - 支持实例名、特性、混合模式、SA 密码、TCP 端口、初始化数据库与 SQL 脚本；
+  - 安装日志写入 `sql_install.log`，失败会抛出明确错误并回到安装界面。
+- `StartProgram` 已改为只管理自身启动的进程：
+  - 新增托管进程表；
+  - 退出时只清理自身拉起的子进程，不再按进程名全局 kill；
+  - 支持 `stopOnExit` 与 `webViewWaitSeconds`；
+  - `start.config.json` 读取失败会记录日志并回退默认配置。
+- 平台侧已新增启动器包结构校验：
+  - 根目录必须直接包含 `StartProgram.exe`；
+  - 拦截 `.svn/.vs/packages/obj/bin`、WebView2 缓存、嵌套 `StartProgram.zip` 等错误包结构。
+- 平台侧已新增安装器运行时 EXE 基础校验，并将安装器生成记录的 `GeneratedBy` 改为当前登录用户。
+- 已生成可上传平台的干净启动器包：
+  - `D:\Code\Suite\StartProgram\StartProgram.runtime.zip`
+- 已完成编译校验：
+  - `dotnet build CodeReleasePlatform.Web\CodeReleasePlatform.Web.csproj -o .\artifacts\build-check -p:UseAppHost=false` 通过（0 warning，0 error）；
+  - VS 2022 MSBuild 编译 `StartProgram.sln` 通过；
+  - VS 2022 MSBuild 编译 `InstallCode.sln` 通过。
+- 关键文件：
+  - `Docs/installcode-startprogram-platform-plan.md`
+  - `CodeReleasePlatform.Web/Infrastructure/StarterPackageValidator.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Starters/Edit.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/InstallerRuntime/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Installers/Create.cshtml.cs`
+  - `InstallCode/InstallCode/Common/PayloadResourceManager.cs`
+  - `InstallCode/InstallCode/Common/ManifestLoader.cs`
+  - `InstallCode/InstallCode/Common/InstallExecutor.cs`
+  - `InstallCode/InstallCode/Common/ZipHelper.cs`
+  - `InstallCode/InstallCode/App.xaml.cs`
+  - `InstallCode/InstallCode/ViewModels/InstallerViewModel.cs`
+  - `StartProgram/StartProgram/Common/ManagedProcessRegistry.cs`
+  - `StartProgram/StartProgram/Common/StartupConfig.cs`
+  - `StartProgram/StartProgram/Common/StartupConfigLoader.cs`
+  - `StartProgram/StartProgram/App.xaml.cs`
+  - `StartProgram/StartProgram/MainWindow.xaml.cs`
+
+### 待补充
+- 仍需用真实 SQL Server 安装包做一次现场端到端安装验证，确认不同 SQL 安装介质的静默参数兼容。
+- 仍需将 `InstallCode` 的运行时 EXE 重新上传到 `/Admin/InstallerRuntime`，再用平台重新生成安装器。
+- 仍需把 `StartProgram.runtime.zip` 上传到 `/Admin/Starters`，替换旧的源码/缓存包。
+- 可后续增加安装器运行时版本标识，平台上传时校验运行时支持的 manifest schema 和安装项类型。
+
+### 风险
+- SQL Server 静默安装参数在不同版本/介质上可能存在差异，当前实现按标准 setup 参数处理，真实安装包仍需实测。
+- SQL 初始化连接默认使用 `127.0.0.1,{tcpPort}` + `sa`，如果目标机策略禁用 SQL 登录或端口未及时生效，初始化会失败并提示日志路径。
+- `StartProgram.runtime.zip` 是本次基于 Debug 输出生成的干净运行包；正式发布建议由 Release 输出目录生成。
+- 旧的 `D:\Code\Suite\StartProgram\StartProgram.zip` 仍存在且不建议上传，新平台校验会拒绝该类错误结构。
+
+### 下一步
+1. 用 Release 配置重新编译 `InstallCode` 与 `StartProgram`，生成正式运行时 EXE 和正式启动器 zip。
+2. 在平台 `/Admin/InstallerRuntime` 上传新的 `InstallCode.exe`。
+3. 在平台 `/Admin/Starters` 上传 `StartProgram.runtime.zip` 或 Release 版启动器 zip。
+4. 选择前端包、后端包、启动器包生成安装器，并在测试机执行完整安装。
+5. 用含 SQL Server 的安装器做真实安装、端口启用、建库和初始化脚本验证。

@@ -20,6 +20,14 @@
         </div>
     </div>
     <div class="card-body">
+        @if (TempData["DeploymentMessage"] is string deploymentMessage && !string.IsNullOrWhiteSpace(deploymentMessage))
+        {
+            <div class="alert alert-success">@deploymentMessage</div>
+        }
+        @if (TempData["DeploymentError"] is string deploymentError && !string.IsNullOrWhiteSpace(deploymentError))
+        {
+            <div class="alert alert-danger">@deploymentError</div>
+        }
         @if (isAppList)
         {
             if (Model.Apps.Count == 0)
@@ -157,6 +165,12 @@
                                     @if (env.LastDeploymentId.HasValue)
                                     {
                                         <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments/Logs?DeploymentId=@env.LastDeploymentId.Value">日志</a>
+                                        <form method="post" asp-page-handler="Rollback"
+                                              onsubmit="return confirm('确认回滚到上一版部署？');">
+                                            <input type="hidden" name="AppId" value="@Model.AppId" />
+                                            <input type="hidden" name="RollbackDeploymentId" value="@env.LastDeploymentId.Value" />
+                                            <button class="btn btn-outline-warning btn-sm" type="submit">回滚</button>
+                                        </form>
                                     }
                                     @if (env.LastDeploymentId.HasValue && (env.LastStatus == (int)DeploymentStatus.Running || env.LastStatus == (int)DeploymentStatus.Success))
                                     {

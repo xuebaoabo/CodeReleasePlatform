@@ -7,14 +7,19 @@ using Microsoft.EntityFrameworkCore;
 using System;
 using System.Threading.Tasks;
 
-// TODO: using ...Data;
-
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
 {
+    /// <summary>
+    /// 字典项删除确认页面模型，负责删除单个字典项。
+    /// </summary>
     public class DeleteModel : PageModel
     {
-        private readonly ReleaseDbContext _db; // TODO
+        private readonly ReleaseDbContext _db;
         private readonly AuditLogService _auditLog;
+
+        /// <summary>
+        /// 初始化字典项删除页面依赖。
+        /// </summary>
         public DeleteModel(ReleaseDbContext db, AuditLogService auditLog)
         {
             _db = db;

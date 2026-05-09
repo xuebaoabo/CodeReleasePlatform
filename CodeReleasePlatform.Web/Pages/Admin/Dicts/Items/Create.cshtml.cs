@@ -8,8 +8,6 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
 
-// TODO: using ...Data;
-
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
 {
     /// <summary>
@@ -17,8 +15,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts.Items
     /// </summary>
     public class CreateModel : PageModel
     {
-        private readonly ReleaseDbContext _db; // TODO
+        private readonly ReleaseDbContext _db;
         private readonly AuditLogService _auditLog;
+
+        /// <summary>
+        /// 初始化字典项旧创建入口依赖。
+        /// </summary>
         public CreateModel(ReleaseDbContext db, AuditLogService auditLog)
         {
             _db = db;

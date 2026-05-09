@@ -1,6 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.IO;
 using CodeReleasePlatform.Web.Data;
+using CodeReleasePlatform.Web.Infrastructure;
 using CodeReleasePlatform.Web.Models;
 using CodeReleasePlatform.Web.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Deployments;
 
-// 鏂板閮ㄧ讲鐜骞舵墽琛屽悗绔儴缃层€?
 /// <summary>
 /// 部署执行页面模型，负责环境配置与前后端发布动作。
 /// </summary>
@@ -83,6 +83,7 @@ public class DeployModel : PageModel
         [StringLength(512)]
         public string? PublicUrl { get; set; }
 
+        [Range(1, 65535)]
         public int? BackendPort { get; set; }
 
         [StringLength(128)]
@@ -91,6 +92,7 @@ public class DeployModel : PageModel
         [StringLength(128)]
         public string? FrontendHost { get; set; }
 
+        [Range(1, 65535)]
         public int? FrontendPort { get; set; }
 
         [StringLength(512)]
@@ -102,7 +104,6 @@ public class DeployModel : PageModel
     [BindProperty]
     public InputModel Input { get; set; } = new();
 
-    // 鍔犺浇涓嬫媺涓庨粯璁ゅ€笺€?
     /// <summary>
     /// 加载页面初始数据与默认值。
     /// </summary>
@@ -115,7 +116,6 @@ public class DeployModel : PageModel
         await LoadOptionsAsync(hydrateDefaults: true);
     }
 
-    // 鎵ц閮ㄧ讲銆?
     /// <summary>
     /// 处理部署提交，创建部署记录并触发部署服务。
     /// </summary>
@@ -193,6 +193,11 @@ public class DeployModel : PageModel
             }
         }
 
+        if (!await ValidateDeploymentPrecheckAsync(release, env, deployPath))
+        {
+            return Page();
+        }
+
         var deployment = new RelDeployment
         {
             ReleaseId = release.Id,
@@ -254,7 +259,6 @@ public class DeployModel : PageModel
         return Page();
     }
 
-    // 鍔犺浇搴旂敤/鐗堟湰/鐜涓嬫媺銆?
     /// <summary>
     /// 加载应用、版本、环境等下拉选项，并回填默认值。
     /// </summary>
@@ -532,7 +536,47 @@ public class DeployModel : PageModel
         return RedirectToPage("/Admin/Deployments/Index");
     }
 
-    // 瑙ｆ瀽鐜锛氶€夋嫨宸叉湁鎴栧垱寤烘柊鐜銆?
+    /// <summary>
+    /// 执行部署前检查，避免参数或基础环境不满足时先写入脏部署记录。
+    /// </summary>
+    private async Task<bool> ValidateDeploymentPrecheckAsync(RelRelease release, RelEnvironment env, string deployPath)
+    {
+        if (!DeploymentPrecheckHelper.CanPrepareDeployDirectory(deployPath, out var directoryMessage))
+        {
+            ModelState.AddModelError("Input.DeployPath", directoryMessage);
+        }
+
+        var hasActiveSameScope = await _db.RelDeployments
+            .AsNoTracking()
+            .AnyAsync(d => d.Release.AppId == release.AppId
+                && d.Env.EnvScope == env.EnvScope
+                && (d.Status == (int)DeploymentStatus.Running || d.Status == (int)DeploymentStatus.Success));
+
+        if (release.PackageType == (int)ReleasePackageType.Frontend)
+        {
+            var nginxExePath = Input.NginxExePath?.Trim();
+            if (string.IsNullOrWhiteSpace(nginxExePath) || !System.IO.File.Exists(nginxExePath))
+            {
+                ModelState.AddModelError("Input.NginxExePath", "nginx.exe 文件不存在。");
+            }
+
+            var frontendPort = Input.FrontendPort ?? 80;
+            if (!hasActiveSameScope &&
+                !DeploymentPrecheckHelper.IsTcpPortAvailable(Input.FrontendHost, frontendPort, out var frontendPortMessage))
+            {
+                ModelState.AddModelError("Input.FrontendPort", frontendPortMessage);
+            }
+        }
+        else if (Input.BackendPort.HasValue &&
+                 !hasActiveSameScope &&
+                 !DeploymentPrecheckHelper.IsTcpPortAvailable(null, Input.BackendPort.Value, out var backendPortMessage))
+        {
+            ModelState.AddModelError("Input.BackendPort", backendPortMessage);
+        }
+
+        return ModelState.IsValid;
+    }
+
     /// <summary>
     /// 解析目标环境：优先使用已有环境，否则新建环境。
     /// </summary>
@@ -585,7 +629,6 @@ public class DeployModel : PageModel
         return envNew;
     }
 
-    // 鏋勫缓榛樿閮ㄧ讲璺緞銆?
     /// <summary>
     /// 按规则构建默认部署路径。
     /// </summary>
@@ -599,7 +642,6 @@ public class DeployModel : PageModel
         return Path.Combine(deployRoot, appKey, version);
     }
 
-    // 鏍规嵁鐗堟湰鍖呯被鍨嬭В鏋愮幆澧冧綔鐢ㄥ煙銆?
     /// <summary>
     /// 根据包类型映射环境作用域（前端/后端）。
     /// </summary>
@@ -610,7 +652,6 @@ public class DeployModel : PageModel
             : (int)EnvironmentScope.Backend;
     }
 
-    // 鏍规嵁褰撳墠閫夋嫨鐨勭増鏈幏鍙栫幆澧冧綔鐢ㄥ煙銆?
     /// <summary>
     /// 根据当前选择的版本推断环境作用域。
     /// </summary>
@@ -635,7 +676,6 @@ public class DeployModel : PageModel
         return ResolveEnvScope(release);
     }
 
-    // 鐢熸垚榛樿 nginx.conf 妯℃澘锛堝甫鍙橀噺鍗犱綅锛夈€?
     /// <summary>
     /// 返回默认 nginx.conf 模板。
     /// </summary>

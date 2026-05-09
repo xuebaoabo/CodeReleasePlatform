@@ -1,0 +1,18 @@
+@page
+@model CodeReleasePlatform.Web.Pages.Account.AccessDeniedModel
+@{
+    ViewData["Title"] = "权限不足";
+}
+
+<div class="container-tight py-5">
+    <div class="empty">
+        <div class="empty-header">403</div>
+        <p class="empty-title">权限不足</p>
+        <p class="empty-subtitle text-muted">
+            当前账号无权访问该页面，请返回后台或联系管理员调整角色。
+        </p>
+        <div class="empty-action">
+            <a class="btn btn-primary" href="/Admin">返回后台</a>
+        </div>
+    </div>
+</div>

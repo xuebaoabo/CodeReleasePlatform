@@ -9,17 +9,18 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 
-// TODO: 鏀规垚浣犵湡瀹?DbContext 鍛藉悕绌洪棿
-// using CodeReleasePlatform.Web.Data;
-
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
 {
     /// <summary>
-    /// 瀛楀吀绫诲瀷鍒楄〃椤甸潰妯″瀷锛岃礋璐ｇ瓫閫変笌鍒嗛〉灞曠ず銆?    /// </summary>
+    /// 字典类型列表页面模型，负责筛选与分页展示。
+    /// </summary>
     public class IndexModel : PageModel
     {
-        private readonly ReleaseDbContext _db; // TODO: 鏇挎崲鎴愪綘鐨?DbContext
+        private readonly ReleaseDbContext _db;
 
+        /// <summary>
+        /// 初始化字典类型列表页面模型依赖。
+        /// </summary>
         public IndexModel(ReleaseDbContext db)
         {
             _db = db;
@@ -46,7 +47,8 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
         public List<TypeRow> Types { get; set; } = new();
 
         /// <summary>
-        /// 鍔犺浇瀛楀吀绫诲瀷鍒楄〃鏁版嵁銆?        /// </summary>
+        /// 加载字典类型列表数据。
+        /// </summary>
         public async Task OnGetAsync()
         {
             PageNo = PagingHelper.NormalizePageNo(PageNo);

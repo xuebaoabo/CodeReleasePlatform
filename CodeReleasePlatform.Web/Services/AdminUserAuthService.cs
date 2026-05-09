@@ -45,15 +45,18 @@ public class AdminUserAuthService
     }
 
     /// <summary>
-    /// 更新指定管理员的最后登录时间。
+    /// 更新指定管理员的最后登录时间，并返回本次会话版本时间。
     /// </summary>
-    public async Task UpdateLastLoginAsync(long userId)
+    /// <returns>用于写入认证 Cookie 的会话版本时间。</returns>
+    public async Task<DateTime> UpdateLastLoginAsync(long userId)
     {
+        var now = DateTime.Now;
         await _db.RelAdminUsers
             .Where(x => x.Id == userId)
             .ExecuteUpdateAsync(updates => updates
-                .SetProperty(x => x.LastLoginAt, DateTime.Now)
-                .SetProperty(x => x.UpdatedAt, DateTime.Now));
+                .SetProperty(x => x.LastLoginAt, now)
+                .SetProperty(x => x.UpdatedAt, now));
+        return now;
     }
 
     /// <summary>

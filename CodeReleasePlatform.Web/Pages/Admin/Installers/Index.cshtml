@@ -15,6 +15,15 @@
     }
 </div>
 
+@if (TempData["InstallerMessage"] is string installerMessage && !string.IsNullOrWhiteSpace(installerMessage))
+{
+    <div class="alert alert-success mt-3">@installerMessage</div>
+}
+@if (TempData["InstallerError"] is string installerError && !string.IsNullOrWhiteSpace(installerError))
+{
+    <div class="alert alert-danger mt-3">@installerError</div>
+}
+
 <div class="card mb-3 mt-2">
     <div class="card-body">
         <form method="get" class="row g-3 align-items-end">
@@ -85,6 +94,14 @@
                             <a class="btn btn-sm btn-outline-primary" asp-page="./Index" asp-page-handler="Download" asp-route-id="@r.Id">下载</a>
                             @if (canManage)
                             {
+                                <form method="post" asp-page-handler="Regenerate" asp-route-id="@r.Id"
+                                      onsubmit="return confirm('确认基于该记录重新生成安装器吗？');">
+                                    <input type="hidden" name="AppId" value="@Model.AppId" />
+                                    <input type="hidden" name="Q" value="@Model.Q" />
+                                    <input type="hidden" name="PageNo" value="@Model.PageNo" />
+                                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">重新生成</button>
+                                </form>
                                 <form method="post" asp-page-handler="Delete" asp-route-id="@r.Id"
                                       onsubmit="return confirm('确认删除该安装器包吗？');">
                                     <input type="hidden" name="AppId" value="@Model.AppId" />

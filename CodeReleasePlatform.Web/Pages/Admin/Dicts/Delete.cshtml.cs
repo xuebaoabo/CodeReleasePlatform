@@ -8,14 +8,19 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 
-// TODO: using ...Data;
-
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
 {
+    /// <summary>
+    /// 字典类型删除确认页面模型，负责删除类型及其字典项。
+    /// </summary>
     public class DeleteModel : PageModel
     {
-        private readonly ReleaseDbContext _db; // TODO
+        private readonly ReleaseDbContext _db;
         private readonly AuditLogService _auditLog;
+
+        /// <summary>
+        /// 初始化字典类型删除页面依赖。
+        /// </summary>
         public DeleteModel(ReleaseDbContext db, AuditLogService auditLog)
         {
             _db = db;

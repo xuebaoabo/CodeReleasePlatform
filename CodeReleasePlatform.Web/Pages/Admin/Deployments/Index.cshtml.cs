@@ -79,6 +79,9 @@ public class IndexModel : PageModel
     public long RunDeploymentId { get; set; }
 
     [BindProperty]
+    public long RollbackDeploymentId { get; set; }
+
+    [BindProperty]
     public long RunAppId { get; set; }
 
     [BindProperty]
@@ -360,8 +363,81 @@ public class IndexModel : PageModel
         return RedirectToIndex();
     }
 
+    /// <summary>
+    /// 将当前环境回滚到上一条可复用的部署记录。
+    /// </summary>
+    public async Task<IActionResult> OnPostRollbackAsync()
+    {
+        if (RollbackDeploymentId <= 0)
+        {
+            return RedirectToIndex();
+        }
 
-    // 鎵嬪姩鍚姩鏌愬簲鐢ㄧ殑鍓嶇+鍚庣鏈€鏂伴儴缃层€?
+        var current = await _db.RelDeployments
+            .Include(d => d.Release)
+            .ThenInclude(r => r.App)
+            .Include(d => d.Env)
+            .FirstOrDefaultAsync(d => d.Id == RollbackDeploymentId);
+        if (current == null)
+        {
+            return RedirectToIndex();
+        }
+
+        var reusableStatuses = new[]
+        {
+            (int)DeploymentStatus.Success,
+            (int)DeploymentStatus.Running,
+            (int)DeploymentStatus.Stopped
+        };
+        var previous = await _db.RelDeployments
+            .Include(d => d.Release)
+            .ThenInclude(r => r.App)
+            .Include(d => d.Env)
+            .Where(d => d.EnvId == current.EnvId
+                && d.Id < current.Id
+                && reusableStatuses.Contains(d.Status)
+                && !string.IsNullOrWhiteSpace(d.DeployPath))
+            .OrderByDescending(d => d.Id)
+            .FirstOrDefaultAsync();
+        if (previous == null)
+        {
+            TempData["DeploymentError"] = "未找到可回滚的上一版部署记录。";
+            return RedirectToIndex();
+        }
+
+        if (string.IsNullOrWhiteSpace(previous.DeployPath) || !Directory.Exists(previous.DeployPath))
+        {
+            TempData["DeploymentError"] = "上一版部署目录不存在，无法回滚。";
+            return RedirectToIndex();
+        }
+
+        try
+        {
+            await StartDeploymentAsync(previous);
+            await _auditLog.WriteAsync(
+                action: "deployment_rollback",
+                targetType: "deployment",
+                targetId: previous.Id,
+                httpContext: HttpContext,
+                detail: new
+                {
+                    fromDeploymentId = current.Id,
+                    toDeploymentId = previous.Id,
+                    currentVersion = current.Release.Version,
+                    rollbackVersion = previous.Release.Version
+                });
+
+            TempData["DeploymentMessage"] = $"已回滚到版本 {previous.Release.Version}。";
+        }
+        catch (Exception ex)
+        {
+            TempData["DeploymentError"] = $"回滚失败：{ex.Message}";
+        }
+
+        return RedirectToIndex();
+    }
+
+
     /// <summary>
     /// 手动启动指定应用的最新前后端部署。
     /// </summary>

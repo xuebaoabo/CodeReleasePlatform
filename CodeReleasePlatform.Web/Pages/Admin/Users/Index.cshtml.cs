@@ -97,6 +97,18 @@ public class IndexModel : PageModel
             return RedirectToPage(new { Q, RoleCode, IsEnabled, PageNo, PageSize });
         }
 
+        if (user.IsEnabled && string.Equals(AdminUserAuthService.NormalizeRole(user.RoleCode), AppRoles.Admin, StringComparison.Ordinal))
+        {
+            var enabledAdminCount = await _db.RelAdminUsers
+                .AsNoTracking()
+                .CountAsync(x => !x.IsDeleted && x.IsEnabled && x.RoleCode == AppRoles.Admin);
+            if (enabledAdminCount <= 1)
+            {
+                TempData["UserError"] = "至少需要保留 1 个启用的平台管理员账号。";
+                return RedirectToPage(new { Q, RoleCode, IsEnabled, PageNo, PageSize });
+            }
+        }
+
         user.IsEnabled = !user.IsEnabled;
         user.UpdatedAt = DateTime.Now;
         await _db.SaveChangesAsync();

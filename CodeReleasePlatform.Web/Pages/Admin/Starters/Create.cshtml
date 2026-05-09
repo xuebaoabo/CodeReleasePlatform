@@ -5,37 +5,9 @@
     ViewData["Title"] = "上传启动器包";
 }
 
-<div class="d-flex justify-content-between align-items-center">
-    <h4>上传启动器包</h4>
-    <a class="btn btn-outline-secondary btn-sm" href="/Admin/Starters">返回列表</a>
+<div class="alert alert-info">
+    启动器包新增入口已合并到统一编辑页。
 </div>
 
-<form class="card mt-3" method="post" enctype="multipart/form-data">
-    <div class="card-body">
-        <div class="row g-3">
-            <div class="col-md-6">
-                <label class="form-label">名称</label>
-                <input class="form-control" asp-for="Input.Name" />
-                <span class="text-danger" asp-validation-for="Input.Name"></span>
-            </div>
-            <div class="col-md-6">
-                <label class="form-label">备注</label>
-                <input class="form-control" asp-for="Input.Description" />
-                <span class="text-danger" asp-validation-for="Input.Description"></span>
-            </div>
-            <div class="col-md-12">
-                <label class="form-label">启动器 zip</label>
-                <input class="form-control" type="file" asp-for="Input.ZipFile" />
-                <span class="text-danger" asp-validation-for="Input.ZipFile"></span>
-            </div>
-        </div>
-    </div>
-    <div class="card-footer d-flex gap-2">
-        <button class="btn btn-primary" type="submit">上传</button>
-        <a class="btn btn-outline-secondary" href="/Admin/Starters">取消</a>
-    </div>
-</form>
-
-@section Scripts {
-    <partial name="_ValidationScriptsPartial" />
-}
+<a class="btn btn-primary" href="/Admin/Starters/Edit">前往上传</a>
+<a class="btn btn-outline-secondary" href="/Admin/Starters">返回列表</a>

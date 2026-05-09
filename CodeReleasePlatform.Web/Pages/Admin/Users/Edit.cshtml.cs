@@ -170,6 +170,21 @@ public class EditModel : PageModel
             return Page();
         }
 
+        var isRemovingEnabledAdmin =
+            string.Equals(AdminUserAuthService.NormalizeRole(dbUser.RoleCode), AppRoles.Admin, StringComparison.Ordinal) &&
+            (!Input.IsEnabled || !string.Equals(Input.RoleCode, AppRoles.Admin, StringComparison.Ordinal));
+        if (isRemovingEnabledAdmin)
+        {
+            var hasOtherEnabledAdmin = await _db.RelAdminUsers
+                .AsNoTracking()
+                .AnyAsync(x => x.Id != dbUser.Id && !x.IsDeleted && x.IsEnabled && x.RoleCode == AppRoles.Admin);
+            if (!hasOtherEnabledAdmin)
+            {
+                ModelState.AddModelError("Input.RoleCode", "至少需要保留 1 个启用的平台管理员账号。");
+                return Page();
+            }
+        }
+
         dbUser.DisplayName = Input.DisplayName;
         dbUser.RoleCode = Input.RoleCode;
         dbUser.IsEnabled = Input.IsEnabled;

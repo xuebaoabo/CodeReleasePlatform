@@ -1,0 +1,156 @@
+@page "/Admin/Downloads"
+@using CodeReleasePlatform.Web.Models
+@model CodeReleasePlatform.Web.Pages.Admin.Downloads.IndexModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "下载中心";
+}
+
+<div class="d-flex justify-content-between align-items-center">
+    <h4>下载中心</h4>
+</div>
+
+<div class="card mb-3 mt-2">
+    <div class="card-body">
+        <form method="get" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">应用</label>
+                <select class="form-select" asp-for="AppId" asp-items="Model.AppOptions">
+                    <option value="">全部应用</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">关键字</label>
+                <input class="form-control" asp-for="Q" placeholder="应用/版本" />
+            </div>
+            <div class="col-md-2">
+                <label class="form-label">每页</label>
+                @await Html.PartialAsync("_PageSizeSelector", new PageSizeSelectorModel { SelectedSize = Model.PageSize })
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <input type="hidden" name="PageNo" value="1" />
+                <button type="submit" class="btn btn-primary">筛选</button>
+                <a class="btn btn-outline-secondary" href="/Admin/Downloads">重置</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3">
+    <div class="col-xl-6">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">版本包</h3>
+                <div class="card-actions text-muted">共 @Model.ReleaseTotalCount 条</div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-vcenter card-table">
+                    <thead>
+                        <tr>
+                            <th>应用</th>
+                            <th>版本</th>
+                            <th>类型</th>
+                            <th>大小</th>
+                            <th>上传时间</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Releases.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-muted">暂无版本包</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in Model.Releases)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold">@item.AppKey</div>
+                                        <div class="text-muted small">@item.AppName</div>
+                                    </td>
+                                    <td>@item.Version</td>
+                                    <td>
+                                        @switch ((ReleasePackageType)item.PackageType)
+                                        {
+                                            case ReleasePackageType.Frontend:
+                                                <span class="badge bg-info">前端</span>
+                                                break;
+                                            case ReleasePackageType.Backend:
+                                                <span class="badge bg-dark">后端</span>
+                                                break;
+                                            case ReleasePackageType.Database:
+                                                <span class="badge bg-secondary">数据库</span>
+                                                break;
+                                        }
+                                    </td>
+                                    <td>@(item.PackageSize?.ToString() ?? "-")</td>
+                                    <td>@item.UploadedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                    <td class="text-end">
+                                        <a class="btn btn-sm btn-outline-primary" href="/Admin/Releases?handler=Download&id=@item.Id">下载</a>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-6">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="card-title">安装器包</h3>
+                <div class="card-actions text-muted">共 @Model.InstallerTotalCount 条</div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-vcenter card-table">
+                    <thead>
+                        <tr>
+                            <th>应用</th>
+                            <th>前端</th>
+                            <th>后端</th>
+                            <th>大小</th>
+                            <th>生成时间</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Installers.Count == 0)
+                        {
+                            <tr><td colspan="6" class="text-muted">暂无安装器包</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in Model.Installers)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="fw-semibold">@item.AppKey</div>
+                                        <div class="text-muted small">@item.AppName</div>
+                                    </td>
+                                    <td>@item.FrontVersion</td>
+                                    <td>@item.BackVersion</td>
+                                    <td>@(item.PackageSize?.ToString() ?? "-")</td>
+                                    <td>@item.GeneratedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                                    <td class="text-end">
+                                        <a class="btn btn-sm btn-outline-primary" href="/Admin/Installers?handler=Download&id=@item.Id">下载</a>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@await Html.PartialAsync("_PaginationBar", new PaginationBarModel
+{
+    BasePath = Request.Path,
+    PageNo = Model.PageNo,
+    TotalPages = Model.ReleaseTotalPages,
+    Query = Request.Query
+})

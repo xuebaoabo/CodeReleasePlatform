@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using CodeReleasePlatform.Web.Security;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Options;
 
@@ -23,6 +24,7 @@ public class InstallerPackageService
     private readonly StorageOptions _storage;
     private readonly IOptionsMonitor<InstallerBuildOptions> _optionsMonitor;
     private readonly IWebHostEnvironment _env;
+    private readonly SystemSettingService _settings;
 
     /// <summary>
     /// 初始化安装器打包服务所需的配置与运行环境。
@@ -30,11 +32,13 @@ public class InstallerPackageService
     public InstallerPackageService(
         IOptions<StorageOptions> storage,
         IOptionsMonitor<InstallerBuildOptions> options,
-        IWebHostEnvironment env)
+        IWebHostEnvironment env,
+        SystemSettingService settings)
     {
         _storage = storage.Value;
         _optionsMonitor = options;
         _env = env;
+        _settings = settings;
     }
 
     /// <summary>
@@ -62,7 +66,12 @@ public class InstallerPackageService
             throw new InvalidOperationException("Storage:InstallerRoot is not configured.");
 
         var options = _optionsMonitor.CurrentValue;
-        var runtimeExePath = options.RuntimeExePath?.Trim();
+        var runtimeExePath = (await _settings.GetValueAsync(SystemSettingKeys.InstallerRuntimeExePath))?.Trim();
+        if (string.IsNullOrWhiteSpace(runtimeExePath))
+        {
+            runtimeExePath = options.RuntimeExePath?.Trim();
+        }
+
         if (string.IsNullOrWhiteSpace(runtimeExePath))
             throw new InvalidOperationException("Installer:RuntimeExePath is not configured.");
 

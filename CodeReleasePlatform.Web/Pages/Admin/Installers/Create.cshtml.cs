@@ -5,9 +5,11 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
+using CodeReleasePlatform.Web;
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Models;
 using CodeReleasePlatform.Web.Services;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -26,7 +28,9 @@ public class CreateModel : PageModel
     private readonly InstallerPackageService _installerService;
     private readonly AuditLogService _auditLog;
     private readonly InstallerBuildOptions _installerOptions;
+    private readonly StorageOptions _storage;
     private readonly IWebHostEnvironment _env;
+    private readonly IDataProtector _protector;
 
     /// <summary>
     /// 初始化安装器生成页面模型依赖。
@@ -36,13 +40,17 @@ public class CreateModel : PageModel
         InstallerPackageService installerService,
         AuditLogService auditLog,
         IOptions<InstallerBuildOptions> installerOptions,
-        IWebHostEnvironment env)
+        IOptions<StorageOptions> storage,
+        IWebHostEnvironment env,
+        IDataProtectionProvider dataProtectionProvider)
     {
         _db = db;
         _installerService = installerService;
         _auditLog = auditLog;
         _installerOptions = installerOptions.Value;
+        _storage = storage.Value;
         _env = env;
+        _protector = dataProtectionProvider.CreateProtector("CodeReleasePlatform.InstallerSqlPassword");
     }
 
     [BindProperty(SupportsGet = true)]
@@ -237,10 +245,17 @@ public class CreateModel : PageModel
                     return Page();
                 }
 
+                var sqlRoot = ResolveSqlRoot();
+                if (string.IsNullOrWhiteSpace(sqlRoot))
+                {
+                    ModelState.AddModelError("Input.SqlInitFile", "SQL 文件持久化目录未配置，请配置 Storage:SqlRoot 或 Storage:InstallerRoot。");
+                    return Page();
+                }
+
                 sqlInitFileName = Path.GetFileName(Input.SqlInitFile.FileName);
-                var tempDir = Path.Combine(Path.GetTempPath(), "crp_sql_init");
-                Directory.CreateDirectory(tempDir);
-                sqlInitTempPath = Path.Combine(tempDir, $"{Guid.NewGuid():N}_{sqlInitFileName}");
+                var initDir = Path.Combine(sqlRoot, "init");
+                Directory.CreateDirectory(initDir);
+                sqlInitTempPath = Path.Combine(initDir, $"{Guid.NewGuid():N}_{sqlInitFileName}");
                 await using (var fs = System.IO.File.Create(sqlInitTempPath))
                 {
                     await Input.SqlInitFile.CopyToAsync(fs);
@@ -294,9 +309,20 @@ public class CreateModel : PageModel
                 PackagePath = result.PackagePath,
                 PackageSha256 = result.PackageSha256,
                 PackageSize = result.PackageSize,
-                GeneratedBy = "admin",
+                GeneratedBy = User.Identity?.Name ?? "system",
                 GeneratedAt = DateTime.Now,
-                IsDeleted = false
+                IsDeleted = false,
+                InstallSqlServer = Input.InstallSqlServer,
+                SqlPackageId = sqlPackage?.Id,
+                SqlInstanceName = Input.InstallSqlServer ? Input.SqlInstanceName : null,
+                SqlSaPasswordProtected = Input.InstallSqlServer && !string.IsNullOrWhiteSpace(Input.SqlSaPassword)
+                    ? _protector.Protect(Input.SqlSaPassword)
+                    : null,
+                SqlFeatures = Input.InstallSqlServer ? Input.SqlFeatures : null,
+                SqlTcpPort = Input.InstallSqlServer ? Input.SqlTcpPort : null,
+                SqlDatabaseName = Input.InstallSqlServer ? Input.SqlDatabaseName : null,
+                SqlInitFileName = Input.InstallSqlServer ? sqlInitFileName : null,
+                SqlInitFilePath = Input.InstallSqlServer ? sqlInitTempPath : null
             };
 
             _db.RelInstallerPackages.Add(rel);
@@ -525,6 +551,24 @@ public class CreateModel : PageModel
     }
 
     /// <summary>
+    /// 解析 SQL 初始化脚本的持久化根目录。
+    /// </summary>
+    private string? ResolveSqlRoot()
+    {
+        if (!string.IsNullOrWhiteSpace(_storage.SqlRoot))
+        {
+            return _storage.SqlRoot.Trim();
+        }
+
+        if (!string.IsNullOrWhiteSpace(_storage.InstallerRoot))
+        {
+            return Path.Combine(_storage.InstallerRoot.Trim(), "sql");
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// 校验字符串是否为合法 JSON。
     /// </summary>
     private static bool IsValidJson(string json)
@@ -549,18 +593,21 @@ public class CreateModel : PageModel
         return """
 {
   "webViewUrl": "http://127.0.0.1:8082#/",
+  "webViewWaitSeconds": 30,
   "processes": [
     {
       "id": "back",
       "path": "BackProgram/Api.exe",
       "autoStart": true,
-      "restartOnExit": true
+      "restartOnExit": true,
+      "stopOnExit": true
     },
     {
       "id": "front",
       "path": "ForeProgram/nginx.exe",
       "autoStart": true,
-      "restartOnExit": true
+      "restartOnExit": true,
+      "stopOnExit": true
     }
   ]
 }
@@ -576,6 +623,7 @@ public class CreateModel : PageModel
         var payload = new
         {
             webViewUrl = url,
+            webViewWaitSeconds = 30,
             processes = new[]
             {
                 new
@@ -583,14 +631,16 @@ public class CreateModel : PageModel
                     id = "back",
                     path = "BackProgram/Api.exe",
                     autoStart = true,
-                    restartOnExit = true
+                    restartOnExit = true,
+                    stopOnExit = true
                 },
                 new
                 {
                     id = "front",
                     path = "ForeProgram/nginx.exe",
                     autoStart = true,
-                    restartOnExit = true
+                    restartOnExit = true,
+                    stopOnExit = true
                 }
             }
         };

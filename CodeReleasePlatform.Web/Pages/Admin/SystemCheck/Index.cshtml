@@ -1,0 +1,42 @@
+@page "/Admin/SystemCheck"
+@model CodeReleasePlatform.Web.Pages.Admin.SystemCheck.IndexModel
+@{
+    Layout = "_AdminLayout";
+    ViewData["Title"] = "系统检查";
+}
+
+<div class="card">
+    <div class="card-header">
+        <h4 class="card-title mb-0">系统检查</h4>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+            <thead>
+                <tr>
+                    <th>检查项</th>
+                    <th>状态</th>
+                    <th>说明</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td>@item.Name</td>
+                        <td>
+                            @if (item.Passed)
+                            {
+                                <span class="badge bg-success">通过</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-danger">需处理</span>
+                            }
+                        </td>
+                        <td>@item.Message</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

@@ -28,6 +28,24 @@ public partial class RelInstallerPackage
 
     public bool IsDeleted { get; set; }
 
+    public bool InstallSqlServer { get; set; }
+
+    public long? SqlPackageId { get; set; }
+
+    public string? SqlInstanceName { get; set; }
+
+    public string? SqlSaPasswordProtected { get; set; }
+
+    public string? SqlFeatures { get; set; }
+
+    public int? SqlTcpPort { get; set; }
+
+    public string? SqlDatabaseName { get; set; }
+
+    public string? SqlInitFileName { get; set; }
+
+    public string? SqlInitFilePath { get; set; }
+
     public byte[] Rv { get; set; } = null!;
 
     public virtual RelApp App { get; set; } = null!;

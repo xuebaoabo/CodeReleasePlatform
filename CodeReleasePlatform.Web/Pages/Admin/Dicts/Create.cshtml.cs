@@ -8,8 +8,6 @@ using System;
 using System.ComponentModel.DataAnnotations;
 using System.Threading.Tasks;
 
-// TODO: using ...Data;
-
 namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
 {
     /// <summary>
@@ -17,9 +15,12 @@ namespace CodeReleasePlatform.Web.Pages.Admin.Dicts
     /// </summary>
     public class CreateModel : PageModel
     {
-        private readonly ReleaseDbContext _db; // TODO
+        private readonly ReleaseDbContext _db;
         private readonly AuditLogService _auditLog;
 
+        /// <summary>
+        /// 初始化字典类型旧创建入口依赖。
+        /// </summary>
         public CreateModel(ReleaseDbContext db, AuditLogService auditLog)
         {
             _db = db;

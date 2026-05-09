@@ -8,12 +8,15 @@ using Microsoft.EntityFrameworkCore;
 namespace CodeReleasePlatform.Web.Pages.Admin.Apps;
 
 /// <summary>
-/// 搴旂敤鍒楄〃椤甸潰妯″瀷锛岃礋璐ｇ瓫閫変笌鍒嗛〉鏌ヨ銆?/// </summary>
+/// 应用列表页面模型，负责筛选与分页查询。
+/// </summary>
 public class IndexModel : PageModel
 {
     private readonly ReleaseDbContext _db;
+
     /// <summary>
-    /// 鍒濆鍖栧簲鐢ㄥ垪琛ㄩ〉闈㈡ā鍨嬩緷璧栥€?    /// </summary>
+    /// 初始化应用列表页面模型依赖。
+    /// </summary>
     public IndexModel(ReleaseDbContext db) => _db = db;
 
     [BindProperty(SupportsGet = true)]
@@ -32,7 +35,8 @@ public class IndexModel : PageModel
     public List<RelApp> Items { get; set; } = new();
 
     /// <summary>
-    /// 鍔犺浇搴旂敤鍒楄〃鏁版嵁銆?    /// </summary>
+    /// 加载应用列表数据。
+    /// </summary>
     public async Task OnGetAsync()
     {
         PageNo = PagingHelper.NormalizePageNo(PageNo);

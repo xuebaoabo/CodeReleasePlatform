@@ -9,13 +9,15 @@
     var isEnvironments = path.StartsWith("/admin/environments");
     var isDeployments = path.StartsWith("/admin/deployments");
     var isReleases = path.StartsWith("/admin/releases");
+    var isDownloads = path.StartsWith("/admin/downloads");
     var isInstallers = path.StartsWith("/admin/installers");
     var isStarters = path.StartsWith("/admin/starters");
     var isSqlPackages = path.StartsWith("/admin/sqlpackages");
     var isInstallerRuntime = path.StartsWith("/admin/installerruntime");
     var isAuditLogs = path.StartsWith("/admin/auditlogs");
+    var isSystemCheck = path.StartsWith("/admin/systemcheck");
     var isUsers = path.StartsWith("/admin/users");
-    var isBusinessOpen = isApps || isDicts || isEnvironments || isDeployments || isReleases || isInstallers || isStarters || isSqlPackages || isInstallerRuntime || isAuditLogs || isUsers;
+    var isBusinessOpen = isApps || isDicts || isEnvironments || isDeployments || isReleases || isDownloads || isInstallers || isStarters || isSqlPackages || isInstallerRuntime || isAuditLogs || isSystemCheck || isUsers;
 
     var isAdminRole = User.IsInRole(AppRoles.Admin);
     var isSoftwareRole = User.IsInRole(AppRoles.Software);
@@ -91,6 +93,9 @@
                                         <a class="nav-link @(isReleases ? "active" : "")" href="/Admin/Releases">版本管理</a>
                                     </li>
                                     <li class="nav-item">
+                                        <a class="nav-link @(isDownloads ? "active" : "")" href="/Admin/Downloads">下载中心</a>
+                                    </li>
+                                    <li class="nav-item">
                                         <a class="nav-link @(isStarters ? "active" : "")" href="/Admin/Starters">启动器包</a>
                                     </li>
                                     <li class="nav-item">
@@ -105,6 +110,9 @@
                                     <li class="nav-item">
                                         <a class="nav-link @(isAuditLogs ? "active" : "")" href="/Admin/AuditLogs">审计日志</a>
                                     </li>
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isSystemCheck ? "active" : "")" href="/Admin/SystemCheck">系统检查</a>
+                                    </li>
                                     @if (isAdminRole)
                                     {
                                         <li class="nav-item">
@@ -114,6 +122,9 @@
                                 }
                                 else if (canDownload)
                                 {
+                                    <li class="nav-item">
+                                        <a class="nav-link @(isDownloads ? "active" : "")" href="/Admin/Downloads">下载中心</a>
+                                    </li>
                                     <li class="nav-item">
                                         <a class="nav-link @(path.StartsWith("/admin/releases") ? "active" : "")" href="/Admin/Releases">版本下载</a>
                                     </li>

@@ -148,16 +148,16 @@ public class IndexModel : PageModel
                     new[] { "envCount" },
                 "environment_create" or "environment_edit" or "environment_enable" or "environment_disable" =>
                     new[] { "envKey", "name", "appId", "scope" },
-                "sql_package_upload" or "sql_package_delete" =>
+                "sql_package_upload" or "sql_package_edit" or "sql_package_delete" =>
                     new[] { "name", "version", "edition", "packagePath" },
-                "app_create" or "app_edit" or "app_delete" =>
+                "app_create" or "app_edit" or "app_disable" or "app_delete" =>
                     new[] { "appKey", "name", "isEnabled", "releaseCount", "envCount", "deploymentCount", "installerCount" },
                 "dict_type_create" or "dict_type_edit" or "dict_type_delete" =>
                     new[] { "code", "name", "isEnabled", "itemCount" },
                 "dict_item_create" or "dict_item_edit" or "dict_item_delete" =>
                     new[] { "typeId", "code", "name", "isEnabled" },
-                "installer_create" or "installer_download" or "installer_delete" =>
-                    new[] { "appId", "frontReleaseId", "backReleaseId", "startPackageId", "packagePath" },
+                "installer_create" or "installer_regenerate" or "installer_download" or "installer_delete" =>
+                    new[] { "sourceInstallerId", "appId", "frontReleaseId", "backReleaseId", "startPackageId", "packagePath" },
                 "starter_upload" or "starter_edit" or "starter_delete" =>
                     new[] { "name", "packagePath", "packageSize", "replacedPackage" },
                 _ => new[] { "appId", "appKey", "envId", "envKey", "releaseId", "version", "code", "name", "packagePath" }

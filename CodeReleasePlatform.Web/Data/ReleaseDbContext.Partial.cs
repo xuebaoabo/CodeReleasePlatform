@@ -12,8 +12,8 @@ public partial class ReleaseDbContext
     public virtual DbSet<RelInstallerPackage> RelInstallerPackages { get; set; } = default!;
     public virtual DbSet<RelSqlPackage> RelSqlPackages { get; set; } = default!;
     public virtual DbSet<RelStarterPackage> RelStarterPackages { get; set; } = default!;
+    public virtual DbSet<RelSystemSetting> RelSystemSettings { get; set; } = default!;
 
-    // DB First 鐢熸垚鏂囦欢涓嶆敼锛岃繖閲岃ˉ鍏呮墿灞曟槧灏勩€?
     /// <summary>
     /// 自定义实体与字段映射配置入口。
     /// </summary>
@@ -132,6 +132,27 @@ public partial class ReleaseDbContext
                 .HasDefaultValueSql("(sysdatetime())")
                 .HasColumnName("generated_at");
             entity.Property(e => e.IsDeleted).HasColumnName("is_deleted");
+            entity.Property(e => e.InstallSqlServer)
+                .HasDefaultValue(false)
+                .HasColumnName("install_sql_server");
+            entity.Property(e => e.SqlPackageId).HasColumnName("sql_package_id");
+            entity.Property(e => e.SqlInstanceName)
+                .HasMaxLength(64)
+                .HasColumnName("sql_instance_name");
+            entity.Property(e => e.SqlSaPasswordProtected).HasColumnName("sql_sa_password_protected");
+            entity.Property(e => e.SqlFeatures)
+                .HasMaxLength(64)
+                .HasColumnName("sql_features");
+            entity.Property(e => e.SqlTcpPort).HasColumnName("sql_tcp_port");
+            entity.Property(e => e.SqlDatabaseName)
+                .HasMaxLength(128)
+                .HasColumnName("sql_database_name");
+            entity.Property(e => e.SqlInitFileName)
+                .HasMaxLength(260)
+                .HasColumnName("sql_init_file_name");
+            entity.Property(e => e.SqlInitFilePath)
+                .HasMaxLength(512)
+                .HasColumnName("sql_init_file_path");
             entity.Property(e => e.Rv)
                 .IsRowVersion()
                 .IsConcurrencyToken()
@@ -232,6 +253,34 @@ public partial class ReleaseDbContext
             entity.Property(e => e.UploadedAt)
                 .HasDefaultValueSql("(sysdatetime())")
                 .HasColumnName("uploaded_at");
+            entity.Property(e => e.Rv)
+                .IsRowVersion()
+                .IsConcurrencyToken()
+                .HasColumnName("rv");
+        });
+
+        modelBuilder.Entity<RelSystemSetting>(entity =>
+        {
+            entity.HasKey(e => e.Id).HasName("PK__rel_system_setting__3213E83F");
+
+            entity.ToTable("rel_system_setting");
+
+            entity.HasIndex(e => e.SettingKey, "ux_rel_system_setting_key").IsUnique();
+
+            entity.Property(e => e.Id).HasColumnName("id");
+            entity.Property(e => e.SettingKey)
+                .HasMaxLength(128)
+                .HasColumnName("setting_key");
+            entity.Property(e => e.SettingValue).HasColumnName("setting_value");
+            entity.Property(e => e.Description)
+                .HasMaxLength(256)
+                .HasColumnName("description");
+            entity.Property(e => e.UpdatedAt)
+                .HasDefaultValueSql("(sysdatetime())")
+                .HasColumnName("updated_at");
+            entity.Property(e => e.UpdatedBy)
+                .HasMaxLength(64)
+                .HasColumnName("updated_by");
             entity.Property(e => e.Rv)
                 .IsRowVersion()
                 .IsConcurrencyToken()

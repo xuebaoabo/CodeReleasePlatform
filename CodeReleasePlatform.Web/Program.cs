@@ -2,9 +2,11 @@
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Security;
 using CodeReleasePlatform.Web.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -20,6 +22,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/Admin/InstallerRuntime", PermissionPolicies.AdminOrSoftware);
     options.Conventions.AuthorizeFolder("/Admin/SqlPackages", PermissionPolicies.AdminOrSoftware);
     options.Conventions.AuthorizeFolder("/Admin/Starters", PermissionPolicies.AdminOrSoftware);
+    options.Conventions.AuthorizeFolder("/Admin/SystemCheck", PermissionPolicies.AdminOrSoftware);
     options.Conventions.AuthorizeFolder("/Admin/Users", PermissionPolicies.AdminOnly);
 
     options.Conventions.AuthorizePage("/Admin/Releases/Upload", PermissionPolicies.AdminOrSoftware);
@@ -33,9 +36,38 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     .AddCookie(options =>
     {
         options.LoginPath = "/Account/Login";
-        options.AccessDeniedPath = "/Account/Login";
+        options.AccessDeniedPath = "/Account/AccessDenied";
         options.Cookie.Name = "crp_admin_auth";
         options.SlidingExpiration = true;
+        options.Events = new CookieAuthenticationEvents
+        {
+            OnValidatePrincipal = async context =>
+            {
+                var userIdText = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                var roleText = context.Principal?.FindFirstValue(ClaimTypes.Role);
+                var versionText = context.Principal?.FindFirstValue(AuthClaimTypes.AuthVersion);
+                if (!long.TryParse(userIdText, out var userId) || !long.TryParse(versionText, out var cookieVersion))
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                    return;
+                }
+
+                await using var scope = context.HttpContext.RequestServices.CreateAsyncScope();
+                var db = scope.ServiceProvider.GetRequiredService<ReleaseDbContext>();
+                var user = await db.RelAdminUsers
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.Id == userId && !x.IsDeleted);
+
+                var role = AdminUserAuthService.NormalizeRole(user?.RoleCode);
+                var dbVersion = (user?.UpdatedAt ?? user?.CreatedAt)?.Ticks;
+                if (user == null || !user.IsEnabled || role != roleText || dbVersion != cookieVersion)
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                }
+            }
+        };
     });
 
 builder.Services.AddAuthorization(options =>
@@ -74,6 +106,7 @@ builder.Services.AddScoped<CodeReleasePlatform.Web.Services.DeploymentService>()
 builder.Services.AddScoped<CodeReleasePlatform.Web.Services.InstallerPackageService>();
 builder.Services.AddScoped<AdminUserAuthService>();
 builder.Services.AddScoped<AuditLogService>();
+builder.Services.AddScoped<SystemSettingService>();
 
 var app = builder.Build();
 
