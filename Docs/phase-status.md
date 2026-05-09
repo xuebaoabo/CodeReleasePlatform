@@ -1488,3 +1488,32 @@ ON rel_sql_package(version, edition);
 - 执行 SQL 脚本。
 - 测试删除环境后重新创建 `backend/frontend`。
 - 测试不同应用都创建 `backend/frontend` 是否正常。
+
+---
+
+## 阶段盘点（2026-05-09，后端程序控制台输出窗口）
+
+### 已完成
+- 后端服务卡片新增“后端程序控制台输出”折叠窗口。
+- 可在卡片内查看被部署后端程序 stdout/stderr 最后 200 行。
+- 增加刷新日志入口和完整日志页入口。
+- 日志读取使用 FileShare.ReadWrite，避免后端程序写日志时读取失败。
+- 明确页面文案：展示的是被部署程序输出，不是平台自身日志。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml`
+  - `Docs/phase-status.md`
+
+### 待补充
+- 当前日志窗口不是实时推送，需要手动刷新页面。
+- 后续可按需增加自动刷新或 SignalR 实时日志。
+- 后续可按需支持读取后端自定义日志文件，例如 logs/app.log。
+
+### 风险
+- 如果被部署后端程序不向 Console 输出日志，窗口中不会有业务日志。
+- 如果后端日志量很大，当前只展示最后 200 行。
+- 如果后端日志写入自定义文件而不是 stdout/stderr，本窗口暂时看不到。
+
+### 下一步
+- 测试后端程序 Console.WriteLine / ILogger Console 输出是否进入 deploy_stdout.log。
+- 根据测试结果决定是否增加自动刷新或自定义日志文件读取。

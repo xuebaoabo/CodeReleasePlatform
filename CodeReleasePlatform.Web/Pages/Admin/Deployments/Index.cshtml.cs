@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 
 namespace CodeReleasePlatform.Web.Pages.Admin.Deployments;
 
@@ -79,6 +80,9 @@ public class IndexModel : PageModel
         public string? LastVersion { get; set; }
         public string? LastDeployPath { get; set; }
         public string? StartCommand { get; set; }
+        public string? StdoutLogText { get; set; }
+        public string? StderrLogText { get; set; }
+        public bool HasLogWindow { get; set; }
         public long? LastDeploymentId { get; set; }
         public int? LastStatus { get; set; }
         public string StatusBadge { get; set; } = "";
@@ -441,6 +445,99 @@ public class IndexModel : PageModel
             card.LastDeploymentId = deployment.Id;
             card.LastStatus = deployment.Status;
             card.StatusBadge = BuildStatusBadge(deployment.Status);
+            LoadBackendConsoleLogs(card);
+        }
+    }
+
+    /// <summary>
+    /// 为后端服务卡片加载被部署程序的 stdout/stderr 控制台输出日志。
+    /// </summary>
+    private static void LoadBackendConsoleLogs(DeploymentAreaCard card)
+    {
+        var isBackendCard = card.EnvScope == (int)EnvironmentScope.Backend
+            || card.PackageType == (int)ReleasePackageType.Backend;
+        if (!isBackendCard || !card.LastDeploymentId.HasValue || string.IsNullOrWhiteSpace(card.LastDeployPath))
+        {
+            return;
+        }
+
+        card.HasLogWindow = true;
+        if (!Directory.Exists(card.LastDeployPath))
+        {
+            card.StdoutLogText = "部署目录不存在，暂无日志。";
+            card.StderrLogText = "部署目录不存在，暂无日志。";
+            return;
+        }
+
+        var logRoot = Path.Combine(card.LastDeployPath, "_logs");
+        card.StdoutLogText = ReadLastLines(Path.Combine(logRoot, "deploy_stdout.log"), 200, "暂无标准输出日志。");
+        card.StderrLogText = ReadLastLines(Path.Combine(logRoot, "deploy_stderr.log"), 200, "暂无错误输出日志。");
+    }
+
+    /// <summary>
+    /// 使用共享读写方式读取指定日志文件最后若干行。
+    /// </summary>
+    private static string ReadLastLines(string path, int maxLines, string emptyText)
+    {
+        if (!System.IO.File.Exists(path))
+        {
+            return emptyText;
+        }
+
+        try
+        {
+            maxLines = Math.Max(1, maxLines);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (stream.Length == 0)
+            {
+                return emptyText;
+            }
+
+            const int BufferSize = 4096;
+            var buffer = new byte[BufferSize];
+            var tailBytes = new List<byte>();
+            var position = stream.Length;
+            var newlineCount = 0;
+
+            while (position > 0 && newlineCount <= maxLines)
+            {
+                var bytesToRead = (int)Math.Min(BufferSize, position);
+                position -= bytesToRead;
+                stream.Seek(position, SeekOrigin.Begin);
+                var bytesRead = stream.Read(buffer, 0, bytesToRead);
+
+                for (var i = bytesRead - 1; i >= 0; i--)
+                {
+                    tailBytes.Add(buffer[i]);
+                    if (buffer[i] == '\n')
+                    {
+                        newlineCount++;
+                        if (newlineCount > maxLines)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            tailBytes.Reverse();
+            var text = Encoding.UTF8.GetString(tailBytes.ToArray()).TrimStart('\r', '\n');
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return emptyText;
+            }
+
+            var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+            if (lines.Length > maxLines)
+            {
+                lines = lines.Skip(lines.Length - maxLines).ToArray();
+            }
+
+            return string.Join(Environment.NewLine, lines).TrimEnd();
+        }
+        catch (Exception ex)
+        {
+            return $"日志读取失败：{ex.Message}";
         }
     }
 

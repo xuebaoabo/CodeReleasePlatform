@@ -171,6 +171,27 @@
                                     <div class="text-muted">访问地址</div>
                                     <div class="text-break">@(string.IsNullOrWhiteSpace(card.PublicUrl) ? "-" : card.PublicUrl)</div>
                                 </div>
+                                @if (card.PackageType == (int)ReleasePackageType.Backend && card.HasDeployment && card.HasLogWindow)
+                                {
+                                    <details class="mt-3 border rounded p-3">
+                                        <summary class="fw-semibold">后端程序控制台输出</summary>
+                                        <div class="text-muted small mt-2">
+                                            这里显示的是被部署后端程序的 stdout/stderr 输出，不是平台自身日志。
+                                        </div>
+                                        <div class="d-flex flex-wrap gap-2 mt-3">
+                                            <a class="btn btn-outline-primary btn-sm" href="/Admin/Deployments?AppId=@card.AppId">刷新日志</a>
+                                            <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments/Logs?DeploymentId=@card.LastDeploymentId">完整日志页</a>
+                                        </div>
+                                        <div class="mt-3">
+                                            <div class="fw-semibold mb-2">标准输出 stdout</div>
+                                            <pre class="p-3 bg-dark text-light border rounded small" style="max-height:300px; overflow:auto; white-space:pre-wrap;">@(card.StdoutLogText ?? "暂无标准输出日志。")</pre>
+                                        </div>
+                                        <div class="mt-3">
+                                            <div class="fw-semibold mb-2">错误输出 stderr</div>
+                                            <pre class="p-3 bg-dark text-light border rounded small" style="max-height:300px; overflow:auto; white-space:pre-wrap;">@(card.StderrLogText ?? "暂无错误输出日志。")</pre>
+                                        </div>
+                                    </details>
+                                }
                             </div>
                             <div class="card-footer bg-transparent">
                                 <div class="d-flex flex-wrap gap-2">
