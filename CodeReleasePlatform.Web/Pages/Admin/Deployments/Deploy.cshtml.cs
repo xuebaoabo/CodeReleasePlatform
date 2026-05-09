@@ -592,6 +592,7 @@ public class DeployModel : PageModel
         {
             Input.FrontendPort = 8080;
         }
+        await TryApplyBackendProxyDefaultsAsync();
         if (string.IsNullOrWhiteSpace(Input.BackendHost))
         {
             Input.BackendHost = "127.0.0.1";
@@ -608,6 +609,98 @@ public class DeployModel : PageModel
         if (string.IsNullOrWhiteSpace(Input.PublicUrl))
         {
             Input.PublicUrl = frontendUrl;
+        }
+    }
+
+    /// <summary>
+    /// 新增前端部署时从同应用最新后端部署中补齐后端代理默认地址。
+    /// </summary>
+    private async Task TryApplyBackendProxyDefaultsAsync()
+    {
+        if (IsEdit || Input.AppId <= 0 || (!string.IsNullOrWhiteSpace(Input.BackendHost) && Input.BackendPort.HasValue))
+        {
+            return;
+        }
+
+        var query = _db.RelDeployments
+            .AsNoTracking()
+            .Where(d => d.Release.AppId == Input.AppId
+                && d.Env.IsEnabled
+                && d.Env.EnvScope == (int)EnvironmentScope.Backend
+                && d.Release.PackageType == (int)ReleasePackageType.Backend);
+
+        var latestBackend = await query
+            .Where(d => d.Status == (int)DeploymentStatus.Running || d.Status == (int)DeploymentStatus.Success)
+            .OrderByDescending(d => d.Id)
+            .Select(d => new
+            {
+                d.BackendHost,
+                d.BackendPort,
+                d.PublicUrl,
+                EnvBaseUrl = d.Env.BaseUrl
+            })
+            .FirstOrDefaultAsync();
+
+        latestBackend ??= await query
+            .OrderByDescending(d => d.Id)
+            .Select(d => new
+            {
+                d.BackendHost,
+                d.BackendPort,
+                d.PublicUrl,
+                EnvBaseUrl = d.Env.BaseUrl
+            })
+            .FirstOrDefaultAsync();
+
+        if (latestBackend == null)
+        {
+            return;
+        }
+
+        TryParseHostAndPort(latestBackend.PublicUrl, out var publicHost, out var publicPort);
+        TryParseHostAndPort(latestBackend.EnvBaseUrl, out var baseHost, out var basePort);
+
+        if (string.IsNullOrWhiteSpace(Input.BackendHost))
+        {
+            Input.BackendHost = !string.IsNullOrWhiteSpace(latestBackend.BackendHost)
+                ? latestBackend.BackendHost.Trim()
+                : !string.IsNullOrWhiteSpace(publicHost)
+                    ? publicHost
+                    : baseHost;
+        }
+
+        if (!Input.BackendPort.HasValue)
+        {
+            Input.BackendPort = latestBackend.BackendPort ?? publicPort ?? basePort;
+        }
+    }
+
+    /// <summary>
+    /// 容错解析 URL 中的 host 和 port，无法解析时返回空值。
+    /// </summary>
+    private static void TryParseHostAndPort(string? url, out string? host, out int? port)
+    {
+        host = null;
+        port = null;
+        if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri))
+        {
+            return;
+        }
+
+        host = uri.Host;
+        if (!uri.IsDefaultPort)
+        {
+            port = uri.Port;
+            return;
+        }
+
+        if (string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
+        {
+            port = 80;
+        }
+        else if (string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            port = 443;
         }
     }
 

@@ -1752,3 +1752,29 @@ ON rel_sql_package(version, edition);
 - `CodeReleasePlatform.Web/Services/DeploymentService.cs`
 - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
 - `Docs/phase-status.md`
+
+---
+
+## 阶段盘点（2026-05-09，前端部署默认后端代理地址）
+
+### 已完成
+- 新增前端部署默认值会优先读取同应用最新后端部署记录。
+- 优先使用 Running/Success 的最新后端部署；没有运行记录时使用最新一条后端部署。
+- `BackendHost` 按部署记录、PublicUrl、环境 BaseUrl、旧默认值顺序补齐。
+- `BackendPort` 按部署记录、PublicUrl、环境 BaseUrl、URL scheme、旧默认值顺序补齐。
+- URL 解析做了容错，非标准 URL 不会阻断页面默认值填充。
+- 已执行 `dotnet build CodeReleasePlatform.sln`：通过，0 warning，0 error。
+
+### 待补充
+- 后续可在页面上验证同应用已部署后端后，新增前端部署是否自动带出代理 IP 和端口。
+
+### 风险
+- 本次未跑复杂回归测试，仅执行一次 solution build。
+- 如果历史后端部署记录中的 Host/URL 本身不适合作为前端代理地址，页面仍会按优先级带出，需要用户手动调整。
+
+### 下一步
+- 测试先部署后端，再新增前端部署，确认 `BackendHost` / `BackendPort` 默认值正确。
+
+### 关键文件
+- `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
+- `Docs/phase-status.md`
