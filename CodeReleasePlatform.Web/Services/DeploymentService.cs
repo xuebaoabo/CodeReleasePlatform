@@ -10,6 +10,9 @@ using Microsoft.Extensions.Logging;
 namespace CodeReleasePlatform.Web.Services;
 
 // 本地部署服务：解压发布包并启动进程。
+/// <summary>
+/// 本地部署服务，负责解压发布包并启动前端或后端进程。
+/// </summary>
 public class DeploymentService
 {
     private readonly ReleaseDbContext _db;
@@ -235,7 +238,9 @@ public class DeploymentService
         return fallback;
     }
 
-    // 以工作目录启动进程，支持带引号的命令行。
+    /// <summary>
+    /// 以工作目录启动进程，支持带引号的命令行并写入启动元数据。
+    /// </summary>
     private Process StartProcess(string commandLine, string workingDirectory, string stdoutPath, string stderrPath)
     {
         var (fileName, args) = SplitCommandLine(commandLine);
@@ -253,6 +258,23 @@ public class DeploymentService
             {
                 fileName = candidate;
             }
+        }
+
+        try
+        {
+            var startInfoLog = new StringBuilder()
+                .AppendLine($"[StartTime] {DateTime.Now:yyyy-MM-dd HH:mm:ss}")
+                .AppendLine($"[CommandLine] {commandLine}")
+                .AppendLine($"[FileName] {fileName}")
+                .AppendLine($"[Arguments] {args}")
+                .AppendLine($"[WorkingDirectory] {workingDirectory}")
+                .AppendLine()
+                .ToString();
+            File.AppendAllText(stdoutPath, startInfoLog, Encoding.UTF8);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "写入启动信息日志失败：{StdoutPath}", stdoutPath);
         }
 
         var stdoutWriter = new StreamWriter(new FileStream(stdoutPath, FileMode.Append, FileAccess.Write, FileShare.ReadWrite), Encoding.UTF8)

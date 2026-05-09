@@ -156,6 +156,13 @@
                                     <div class="text-muted">最近部署路径</div>
                                     <div class="text-break">@(string.IsNullOrWhiteSpace(card.LastDeployPath) ? "-" : card.LastDeployPath)</div>
                                 </div>
+                                @if (card.PackageType == (int)ReleasePackageType.Backend)
+                                {
+                                    <div class="mb-3">
+                                        <div class="text-muted">启动命令</div>
+                                        <div class="text-break">@(string.IsNullOrWhiteSpace(card.StartCommand) ? "-" : card.StartCommand)</div>
+                                    </div>
+                                }
                                 <div class="mb-3">
                                     <div class="text-muted">基础 URL</div>
                                     <div class="text-break">@(string.IsNullOrWhiteSpace(card.BaseUrl) ? "-" : card.BaseUrl)</div>
@@ -168,6 +175,10 @@
                             <div class="card-footer bg-transparent">
                                 <div class="d-flex flex-wrap gap-2">
                                     <a class="btn btn-primary btn-sm" href="/Admin/Deployments/Deploy?AppId=@card.AppId&PackageType=@card.PackageType">@card.DeployButtonText</a>
+                                    @if (card.EnvId.HasValue)
+                                    {
+                                        <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments/Deploy?EnvId=@card.EnvId&Edit=1">编辑配置</a>
+                                    }
                                     @if (card.HasDeployment)
                                     {
                                         <form method="post" asp-page-handler="Run">

@@ -21,6 +21,7 @@ public class DeployModel : PageModel
     private readonly DeploymentService _deploymentService;
     private readonly AuditLogService _auditLog;
     private readonly StorageOptions _storage;
+    private const string BackendStartCommandMessage = "当前平台后端部署统一使用 exe 启动，请填写发布包中的 exe 文件名，例如 Api.exe。";
 
     /// <summary>
     /// 初始化部署执行页面模型依赖。
@@ -213,6 +214,11 @@ public class DeployModel : PageModel
                 ModelState.AddModelError("Input.StartCommand", "启动命令不能为空。");
                 return Page();
             }
+            if (IsInvalidBackendStartCommand(startCommand))
+            {
+                ModelState.AddModelError("Input.StartCommand", BackendStartCommandMessage);
+                return Page();
+            }
         }
 
         if (!await ValidateDeploymentPrecheckAsync(release, env, deployPath))
@@ -233,6 +239,7 @@ public class DeployModel : PageModel
             FrontendPort = Input.FrontendPort,
             NginxExePath = Input.NginxExePath?.Trim(),
             NginxConfText = Input.NginxConfText,
+            StartCommand = release.PackageType == (int)ReleasePackageType.Backend ? startCommand : null,
             Operator = op,
             StartedAt = DateTime.Now
         };
@@ -543,7 +550,7 @@ public class DeployModel : PageModel
             }
             if (string.IsNullOrWhiteSpace(Input.StartCommand))
             {
-                Input.StartCommand = "dotnet Api.dll";
+                Input.StartCommand = "Api.exe";
             }
             return;
         }
@@ -678,6 +685,12 @@ public class DeployModel : PageModel
         if (env.AppId != Input.AppId)
         {
             ModelState.AddModelError("Input.EnvId", "环境与应用不匹配。");
+            return Page();
+        }
+
+        if (PackageType == (int)ReleasePackageType.Backend && IsInvalidBackendStartCommand(Input.StartCommand))
+        {
+            ModelState.AddModelError("Input.StartCommand", BackendStartCommandMessage);
             return Page();
         }
 
@@ -831,6 +844,17 @@ public class DeployModel : PageModel
         return packageType == (int)ReleasePackageType.Frontend
             ? (int)EnvironmentScope.Frontend
             : (int)EnvironmentScope.Backend;
+    }
+
+    /// <summary>
+    /// 判断后端启动命令是否仍使用 dotnet 或 dll 方式。
+    /// </summary>
+    private static bool IsInvalidBackendStartCommand(string? startCommand)
+    {
+        var command = startCommand?.Trim();
+        return !string.IsNullOrWhiteSpace(command)
+            && (command.StartsWith("dotnet", StringComparison.OrdinalIgnoreCase)
+                || command.Contains(".dll", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>

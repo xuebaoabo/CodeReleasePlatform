@@ -93,8 +93,8 @@
                 {
                     <div class="col-md-8">
                         <label class="form-label">启动命令</label>
-                        <input class="form-control" asp-for="Input.StartCommand" placeholder="如 dotnet MyApp.dll" />
-                        <div class="form-text">默认 dotnet Api.dll，如实际 dll 名不同请修改。</div>
+                        <input class="form-control" asp-for="Input.StartCommand" placeholder="如 Api.exe" />
+                        <div class="form-text">后端程序统一使用 exe 启动，请填写发布包中的 exe 文件名，例如 Api.exe。</div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label">后端端口</label>

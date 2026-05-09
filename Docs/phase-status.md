@@ -1416,3 +1416,39 @@ ON rel_sql_package(version, edition);
 
 ### 下一步
 - 用户测试部署流程后，再决定是否做前端 dist 包校验、nginx 全局配置、运行状态刷新。
+
+---
+
+## 阶段盘点（2026-05-09，后端 exe 启动规则与部署卡片编辑入口）
+
+### 已完成
+- 后端默认启动命令已改为 `Api.exe`，页面提示统一改为 exe 启动说明。
+- 后端部署提交已拦截 `dotnet` / `.dll` 启动命令，并提示填写发布包中的 exe 文件名。
+- 创建部署记录时立即保存 `StartCommand`，便于启动失败后回查本次实际命令。
+- 启动已有部署失败改为页面提示，不再抛到 ASP.NET 未处理异常页。
+- 运行整个应用调整为后端先启动、前端后启动；后端失败时不继续启动前端。
+- 启动日志已记录实际 `CommandLine` / `FileName` / `Arguments` / `WorkingDirectory`。
+- 后端服务卡片已显示启动命令。
+- 后端服务卡片和前端站点卡片已新增“编辑配置”入口。
+- 已完成编译校验：`dotnet build CodeReleasePlatform.sln` 通过（0 warning，0 error）。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Deploy.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml`
+  - `CodeReleasePlatform.Web/Services/DeploymentService.cs`
+  - `Docs/phase-status.md`
+
+### 待补充
+- 后续可从发布包自动识别唯一 exe 并自动填充启动命令。
+- 后续可增加运行状态刷新。
+- 后续可完善前端 dist 包校验和 nginx 全局配置。
+
+### 风险
+- 如果发布包中的 exe 不叫 `Api.exe`，需要用户手动修改启动命令。
+- 如果目录中存在多个 exe，当前暂不自动判断。
+- 当前仍未做健康检查，启动成功只代表进程未立即退出。
+
+### 下一步
+- 用户测试后，再决定是否做“自动扫描 exe 并填充启动命令”。
+- 根据实际部署日志继续优化启动失败提示。

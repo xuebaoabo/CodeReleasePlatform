@@ -17,6 +17,7 @@ public class IndexModel : PageModel
     private readonly ReleaseDbContext _db;
     private readonly DeploymentService _deploymentService;
     private readonly AuditLogService _auditLog;
+    private const string BackendStartCommandMessage = "当前平台后端部署统一使用 exe 启动，请填写发布包中的 exe 文件名，例如 Api.exe。";
 
     /// <summary>
     /// 初始化部署管理首页模型依赖。
@@ -73,6 +74,7 @@ public class IndexModel : PageModel
         public string? PublicUrl { get; set; }
         public string? LastVersion { get; set; }
         public string? LastDeployPath { get; set; }
+        public string? StartCommand { get; set; }
         public long? LastDeploymentId { get; set; }
         public int? LastStatus { get; set; }
         public string StatusBadge { get; set; } = "";
@@ -184,16 +186,21 @@ public class IndexModel : PageModel
     private async Task StartDeploymentAsync(RelDeployment deployment)
     {
         var deployPath = deployment.DeployPath;
-        if (string.IsNullOrWhiteSpace(deployPath) || !Directory.Exists(deployPath))
+        if (string.IsNullOrWhiteSpace(deployPath))
         {
-            return;
+            throw new InvalidOperationException("部署路径为空，无法启动。");
+        }
+
+        if (!Directory.Exists(deployPath))
+        {
+            throw new InvalidOperationException($"部署目录不存在：{deployPath}");
         }
 
         if (deployment.Release.PackageType == (int)ReleasePackageType.Frontend)
         {
             if (string.IsNullOrWhiteSpace(deployment.NginxExePath))
             {
-                return;
+                throw new InvalidOperationException("nginx.exe 路径为空，无法启动前端。");
             }
 
             await _deploymentService.StartExistingFrontendAsync(deployment.Release, deployment.Env, deployment, deployPath);
@@ -206,10 +213,25 @@ public class IndexModel : PageModel
 
         if (string.IsNullOrWhiteSpace(startCommand))
         {
-            return;
+            throw new InvalidOperationException("启动命令为空，无法启动后端。");
+        }
+        if (IsInvalidBackendStartCommand(startCommand))
+        {
+            throw new InvalidOperationException(BackendStartCommandMessage);
         }
 
         await _deploymentService.StartExistingAsync(deployment.Release, deployment.Env, deployment, deployPath, startCommand);
+    }
+
+    /// <summary>
+    /// 判断后端启动命令是否仍使用 dotnet 或 dll 方式。
+    /// </summary>
+    private static bool IsInvalidBackendStartCommand(string? startCommand)
+    {
+        var command = startCommand?.Trim();
+        return !string.IsNullOrWhiteSpace(command)
+            && (command.StartsWith("dotnet", StringComparison.OrdinalIgnoreCase)
+                || command.Contains(".dll", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>
@@ -378,6 +400,7 @@ public class IndexModel : PageModel
                 d.Status,
                 d.DeployPath,
                 d.PublicUrl,
+                d.StartCommand,
                 d.Release.Version,
                 d.Env.EnvScope,
                 d.EnvId,
@@ -403,6 +426,7 @@ public class IndexModel : PageModel
             card.PublicUrl = deployment.PublicUrl;
             card.LastVersion = deployment.Version;
             card.LastDeployPath = deployment.DeployPath;
+            card.StartCommand = deployment.StartCommand;
             card.LastDeploymentId = deployment.Id;
             card.LastStatus = deployment.Status;
             card.StatusBadge = BuildStatusBadge(deployment.Status);
@@ -430,12 +454,27 @@ public class IndexModel : PageModel
             return RedirectToIndex();
         }
 
-        await StartDeploymentAsync(deployment);
-        await _auditLog.WriteAsync(
-            action: "deployment_run",
-            targetType: "deployment",
-            targetId: deployment.Id,
-            httpContext: HttpContext);
+        try
+        {
+            await StartDeploymentAsync(deployment);
+            TempData["DeploymentMessage"] = "启动成功。";
+            await _auditLog.WriteAsync(
+                action: "deployment_run",
+                targetType: "deployment",
+                targetId: deployment.Id,
+                httpContext: HttpContext);
+        }
+        catch (Exception ex)
+        {
+            TempData["DeploymentError"] = $"启动失败：{ex.Message}";
+            await _auditLog.WriteAsync(
+                action: "deployment_run",
+                targetType: "deployment",
+                targetId: deployment.Id,
+                httpContext: HttpContext,
+                detail: new { errorMessage = ex.Message });
+        }
+
         return RedirectToIndex();
     }
 
@@ -545,17 +584,48 @@ public class IndexModel : PageModel
             .Where(d => latestIds.Contains(d.Id))
             .ToListAsync();
 
-        foreach (var deployment in deployments)
-        {
-            await StartDeploymentAsync(deployment);
-        }
+        var backend = deployments.FirstOrDefault(d => d.Env.EnvScope == (int)EnvironmentScope.Backend);
+        var frontend = deployments.FirstOrDefault(d => d.Env.EnvScope == (int)EnvironmentScope.Frontend);
 
-        await _auditLog.WriteAsync(
-            action: "deployment_run_app",
-            targetType: "app",
-            targetId: RunAppId,
-            httpContext: HttpContext,
-            detail: new { deploymentCount = deployments.Count });
+        try
+        {
+            if (backend != null)
+            {
+                await StartDeploymentAsync(backend);
+            }
+
+            if (frontend != null)
+            {
+                await StartDeploymentAsync(frontend);
+            }
+
+            TempData["DeploymentMessage"] = "应用启动成功。";
+            await _auditLog.WriteAsync(
+                action: "deployment_run_app",
+                targetType: "app",
+                targetId: RunAppId,
+                httpContext: HttpContext,
+                detail: new
+                {
+                    backendDeploymentId = backend?.Id,
+                    frontendDeploymentId = frontend?.Id
+                });
+        }
+        catch (Exception ex)
+        {
+            TempData["DeploymentError"] = $"应用启动失败：{ex.Message}";
+            await _auditLog.WriteAsync(
+                action: "deployment_run_app",
+                targetType: "app",
+                targetId: RunAppId,
+                httpContext: HttpContext,
+                detail: new
+                {
+                    backendDeploymentId = backend?.Id,
+                    frontendDeploymentId = frontend?.Id,
+                    errorMessage = ex.Message
+                });
+        }
 
         return RedirectToIndex();
     }
