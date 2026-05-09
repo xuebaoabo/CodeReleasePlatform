@@ -171,27 +171,6 @@
                                     <div class="text-muted">访问地址</div>
                                     <div class="text-break">@(string.IsNullOrWhiteSpace(card.PublicUrl) ? "-" : card.PublicUrl)</div>
                                 </div>
-                                @if (card.PackageType == (int)ReleasePackageType.Backend && card.HasDeployment && card.HasLogWindow)
-                                {
-                                    <details class="mt-3 border rounded p-3">
-                                        <summary class="fw-semibold">后端程序控制台输出</summary>
-                                        <div class="text-muted small mt-2">
-                                            这里显示的是被部署后端程序的 stdout/stderr 输出，不是平台自身日志。
-                                        </div>
-                                        <div class="d-flex flex-wrap gap-2 mt-3">
-                                            <a class="btn btn-outline-primary btn-sm" href="/Admin/Deployments?AppId=@card.AppId">刷新日志</a>
-                                            <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments/Logs?DeploymentId=@card.LastDeploymentId">完整日志页</a>
-                                        </div>
-                                        <div class="mt-3">
-                                            <div class="fw-semibold mb-2">标准输出 stdout</div>
-                                            <pre class="p-3 bg-dark text-light border rounded small" style="max-height:300px; overflow:auto; white-space:pre-wrap;">@(card.StdoutLogText ?? "暂无标准输出日志。")</pre>
-                                        </div>
-                                        <div class="mt-3">
-                                            <div class="fw-semibold mb-2">错误输出 stderr</div>
-                                            <pre class="p-3 bg-dark text-light border rounded small" style="max-height:300px; overflow:auto; white-space:pre-wrap;">@(card.StderrLogText ?? "暂无错误输出日志。")</pre>
-                                        </div>
-                                    </details>
-                                }
                             </div>
                             <div class="card-footer bg-transparent">
                                 <div class="d-flex flex-wrap gap-2">
@@ -212,7 +191,6 @@
                                             <input type="hidden" name="StopDeploymentId" value="@card.LastDeploymentId" />
                                             <button class="btn btn-outline-danger btn-sm" type="submit" onclick="return confirm('确认停止当前运行版本？');">停止</button>
                                         </form>
-                                        <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments/Logs?DeploymentId=@card.LastDeploymentId">日志</a>
                                         <form method="post" asp-page-handler="Rollback"
                                               onsubmit="return confirm('确认回滚到上一版部署？');">
                                             <input type="hidden" name="AppId" value="@Model.AppId" />
@@ -235,6 +213,131 @@
                     </div>
                 }
             </div>
+            @if (Model.BackendCard.HasDeployment && Model.BackendCard.LastDeploymentId.HasValue)
+            {
+                <div class="card mt-3" id="backend-console-log-panel" data-deployment-id="@Model.BackendCard.LastDeploymentId.Value">
+                    <div class="card-header d-flex align-items-start justify-content-between gap-3 flex-wrap">
+                        <div>
+                            <h5 class="card-title mb-1">后端程序控制台输出</h5>
+                            <div class="text-muted small">这里显示的是被部署后端程序的 stdout/stderr 输出，不是平台自身日志。</div>
+                        </div>
+                        <div class="d-flex align-items-center gap-3 flex-wrap">
+                            <label class="form-check form-switch mb-0">
+                                <input class="form-check-input" id="backend-console-auto-refresh" type="checkbox" checked />
+                                <span class="form-check-label">自动刷新</span>
+                            </label>
+                            <span class="text-muted small">间隔 3000ms</span>
+                            <button class="btn btn-outline-primary btn-sm" id="backend-console-refresh-now" type="button">立即刷新</button>
+                            <span class="text-muted small" id="backend-console-status">自动刷新中...</span>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <div class="mb-3">
+                            <div class="fw-semibold mb-2">标准输出 stdout</div>
+                            <pre class="p-3 bg-dark text-light border rounded small font-monospace" id="backend-console-stdout" style="height:520px; overflow:auto; white-space:pre-wrap;">正在加载后端程序控制台输出...</pre>
+                        </div>
+                        <div>
+                            <div class="fw-semibold mb-2">错误输出 stderr</div>
+                            <pre class="p-3 bg-dark text-light border rounded small font-monospace" id="backend-console-stderr" style="height:240px; overflow:auto; white-space:pre-wrap;">正在加载后端程序控制台输出...</pre>
+                        </div>
+                    </div>
+                </div>
+            }
         }
     </div>
 </div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const panel = document.getElementById('backend-console-log-panel');
+            if (!panel) {
+                return;
+            }
+
+            const deploymentId = panel.dataset.deploymentId;
+            const stdoutElement = document.getElementById('backend-console-stdout');
+            const stderrElement = document.getElementById('backend-console-stderr');
+            const autoRefreshElement = document.getElementById('backend-console-auto-refresh');
+            const refreshButton = document.getElementById('backend-console-refresh-now');
+            const statusElement = document.getElementById('backend-console-status');
+            const refreshIntervalMs = 3000;
+            let timerId = null;
+            let isLoading = false;
+
+            const isNearBottom = (element) => element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+
+            const updateLogText = (element, text) => {
+                const shouldScrollToBottom = isNearBottom(element);
+                element.textContent = text || '';
+                if (shouldScrollToBottom) {
+                    element.scrollTop = element.scrollHeight;
+                }
+            };
+
+            const stopAutoRefresh = () => {
+                if (timerId !== null) {
+                    window.clearInterval(timerId);
+                    timerId = null;
+                }
+            };
+
+            const startAutoRefresh = () => {
+                stopAutoRefresh();
+                if (autoRefreshElement.checked) {
+                    timerId = window.setInterval(refreshLog, refreshIntervalMs);
+                }
+            };
+
+            const refreshLog = async () => {
+                if (isLoading) {
+                    return;
+                }
+
+                isLoading = true;
+                statusElement.textContent = autoRefreshElement.checked ? '自动刷新中...' : '正在刷新...';
+                try {
+                    const response = await fetch(`/Admin/Deployments?handler=BackendConsoleLog&deploymentId=${encodeURIComponent(deploymentId)}`, {
+                        headers: { 'Accept': 'application/json' },
+                        cache: 'no-store'
+                    });
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+
+                    const result = await response.json();
+                    if (!result.success) {
+                        statusElement.textContent = `刷新失败：${result.message || '未知错误'}`;
+                        return;
+                    }
+
+                    updateLogText(stdoutElement, result.stdout);
+                    updateLogText(stderrElement, result.stderr);
+                    statusElement.textContent = autoRefreshElement.checked
+                        ? `已刷新：${result.refreshedAt}，自动刷新中...`
+                        : `已刷新：${result.refreshedAt}`;
+                } catch (error) {
+                    statusElement.textContent = `刷新失败：${error.message || error}`;
+                } finally {
+                    isLoading = false;
+                }
+            };
+
+            autoRefreshElement.addEventListener('change', () => {
+                if (autoRefreshElement.checked) {
+                    statusElement.textContent = '自动刷新中...';
+                    refreshLog();
+                    startAutoRefresh();
+                    return;
+                }
+
+                stopAutoRefresh();
+                statusElement.textContent = '自动刷新已暂停';
+            });
+
+            refreshButton.addEventListener('click', refreshLog);
+            refreshLog();
+            startAutoRefresh();
+        })();
+    </script>
+}

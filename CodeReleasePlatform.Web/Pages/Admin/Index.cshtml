@@ -290,9 +290,6 @@
                         <div class="text-secondary small mb-1">版本：@f.Version</div>
                         <div class="text-secondary small mb-1">时间：@(f.StartedAt?.ToString("yyyy-MM-dd HH:mm:ss") ?? "-")</div>
                         <div class="small">@(string.IsNullOrWhiteSpace(f.ErrorMessage) ? "无错误详情" : f.ErrorMessage)</div>
-                        <div class="mt-2">
-                            <a class="btn btn-outline-danger btn-sm" href="/Admin/Deployments/Logs?DeploymentId=@f.DeploymentId">查看日志</a>
-                        </div>
                     </div>
                 }
             </div>

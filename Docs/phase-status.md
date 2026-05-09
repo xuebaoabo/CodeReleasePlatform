@@ -1517,3 +1517,40 @@ ON rel_sql_package(version, edition);
 ### 下一步
 - 测试后端程序 Console.WriteLine / ILogger Console 输出是否进入 deploy_stdout.log。
 - 根据测试结果决定是否增加自动刷新或自定义日志文件读取。
+
+---
+
+## 阶段盘点（2026-05-09，后端控制台大日志面板自动刷新）
+
+### 已完成
+- 移除后端卡片内部小日志窗口。
+- 移除部署管理中的单独日志页入口。
+- 应用部署详情页新增全宽后端程序控制台输出面板。
+- 日志区域放大，stdout/stderr 分区展示。
+- 新增 AJAX 日志读取接口 BackendConsoleLog。
+- 日志默认每 3 秒自动刷新。
+- 支持关闭/开启自动刷新。
+- 支持立即刷新。
+- 刷新时不整页刷新，不丢失页面滚动位置。
+- 接近底部时自动滚动到底部，查看历史时不强制滚动。
+- 关键文件：
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Index.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Logs.cshtml`
+  - `CodeReleasePlatform.Web/Pages/Admin/Deployments/Logs.cshtml.cs`
+  - `CodeReleasePlatform.Web/Pages/Admin/Index.cshtml`
+  - `Docs/phase-status.md`
+
+### 待补充
+- 当前只读取 stdout/stderr，暂未读取后端自定义日志文件。
+- 当前自动刷新间隔固定为 3 秒，后续可做成可配置。
+- 后续可按需增加清屏按钮、复制按钮、关键字过滤。
+
+### 风险
+- 如果被部署后端程序不向 Console 输出日志，日志面板不会显示业务日志。
+- 如果后端日志写入自定义文件而不是 stdout/stderr，本窗口暂时看不到。
+- 日志量很大时当前只展示最后 300 行。
+
+### 下一步
+- 测试后端程序运行时 Console.WriteLine / ILogger Console 输出是否能持续刷新显示。
+- 根据体验决定是否增加日志过滤、复制和自动刷新间隔设置。

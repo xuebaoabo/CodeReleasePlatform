@@ -124,6 +124,60 @@ public class IndexModel : PageModel
         }
     }
 
+    /// <summary>
+    /// AJAX 读取后端部署程序 stdout/stderr 控制台输出。
+    /// </summary>
+    public async Task<JsonResult> OnGetBackendConsoleLogAsync(long deploymentId)
+    {
+        var refreshedAt = DateTime.Now.ToString("HH:mm:ss");
+        if (deploymentId <= 0)
+        {
+            return new JsonResult(new { success = false, message = "部署记录不存在。", stdout = "", stderr = "", refreshedAt });
+        }
+
+        var deployment = await _db.RelDeployments
+            .AsNoTracking()
+            .Where(d => d.Id == deploymentId)
+            .Select(d => new
+            {
+                d.DeployPath,
+                d.Release.PackageType,
+                d.Env.EnvScope
+            })
+            .FirstOrDefaultAsync();
+        if (deployment == null)
+        {
+            return new JsonResult(new { success = false, message = "部署记录不存在。", stdout = "", stderr = "", refreshedAt });
+        }
+
+        if (deployment.PackageType != (int)ReleasePackageType.Backend || deployment.EnvScope != (int)EnvironmentScope.Backend)
+        {
+            return new JsonResult(new { success = false, message = "当前部署记录不是后端部署。", stdout = "", stderr = "", refreshedAt });
+        }
+
+        if (string.IsNullOrWhiteSpace(deployment.DeployPath))
+        {
+            return new JsonResult(new { success = false, message = "部署路径为空。", stdout = "", stderr = "", refreshedAt });
+        }
+
+        if (!Directory.Exists(deployment.DeployPath))
+        {
+            return new JsonResult(new { success = false, message = "部署目录不存在，暂无日志。", stdout = "", stderr = "", refreshedAt });
+        }
+
+        try
+        {
+            var logRoot = Path.Combine(deployment.DeployPath, "_logs");
+            var stdout = ReadLastLines(Path.Combine(logRoot, "deploy_stdout.log"), 300, "暂无标准输出日志。");
+            var stderr = ReadLastLines(Path.Combine(logRoot, "deploy_stderr.log"), 300, "暂无错误输出日志。");
+            return new JsonResult(new { success = true, stdout, stderr, refreshedAt });
+        }
+        catch (Exception ex)
+        {
+            return new JsonResult(new { success = false, message = $"日志读取失败：{ex.Message}", stdout = "", stderr = "", refreshedAt });
+        }
+    }
+
     // 手动停止运行中部署。
     /// <summary>
     /// 停止指定部署。
@@ -445,33 +499,8 @@ public class IndexModel : PageModel
             card.LastDeploymentId = deployment.Id;
             card.LastStatus = deployment.Status;
             card.StatusBadge = BuildStatusBadge(deployment.Status);
-            LoadBackendConsoleLogs(card);
+            card.HasLogWindow = card.PackageType == (int)ReleasePackageType.Backend;
         }
-    }
-
-    /// <summary>
-    /// 为后端服务卡片加载被部署程序的 stdout/stderr 控制台输出日志。
-    /// </summary>
-    private static void LoadBackendConsoleLogs(DeploymentAreaCard card)
-    {
-        var isBackendCard = card.EnvScope == (int)EnvironmentScope.Backend
-            || card.PackageType == (int)ReleasePackageType.Backend;
-        if (!isBackendCard || !card.LastDeploymentId.HasValue || string.IsNullOrWhiteSpace(card.LastDeployPath))
-        {
-            return;
-        }
-
-        card.HasLogWindow = true;
-        if (!Directory.Exists(card.LastDeployPath))
-        {
-            card.StdoutLogText = "部署目录不存在，暂无日志。";
-            card.StderrLogText = "部署目录不存在，暂无日志。";
-            return;
-        }
-
-        var logRoot = Path.Combine(card.LastDeployPath, "_logs");
-        card.StdoutLogText = ReadLastLines(Path.Combine(logRoot, "deploy_stdout.log"), 200, "暂无标准输出日志。");
-        card.StderrLogText = ReadLastLines(Path.Combine(logRoot, "deploy_stderr.log"), 200, "暂无错误输出日志。");
     }
 
     /// <summary>
@@ -484,61 +513,54 @@ public class IndexModel : PageModel
             return emptyText;
         }
 
-        try
+        maxLines = Math.Max(1, maxLines);
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        if (stream.Length == 0)
         {
-            maxLines = Math.Max(1, maxLines);
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            if (stream.Length == 0)
+            return emptyText;
+        }
+
+        const int BufferSize = 4096;
+        var buffer = new byte[BufferSize];
+        var tailBytes = new List<byte>();
+        var position = stream.Length;
+        var newlineCount = 0;
+
+        while (position > 0 && newlineCount <= maxLines)
+        {
+            var bytesToRead = (int)Math.Min(BufferSize, position);
+            position -= bytesToRead;
+            stream.Seek(position, SeekOrigin.Begin);
+            var bytesRead = stream.Read(buffer, 0, bytesToRead);
+
+            for (var i = bytesRead - 1; i >= 0; i--)
             {
-                return emptyText;
-            }
-
-            const int BufferSize = 4096;
-            var buffer = new byte[BufferSize];
-            var tailBytes = new List<byte>();
-            var position = stream.Length;
-            var newlineCount = 0;
-
-            while (position > 0 && newlineCount <= maxLines)
-            {
-                var bytesToRead = (int)Math.Min(BufferSize, position);
-                position -= bytesToRead;
-                stream.Seek(position, SeekOrigin.Begin);
-                var bytesRead = stream.Read(buffer, 0, bytesToRead);
-
-                for (var i = bytesRead - 1; i >= 0; i--)
+                tailBytes.Add(buffer[i]);
+                if (buffer[i] == '\n')
                 {
-                    tailBytes.Add(buffer[i]);
-                    if (buffer[i] == '\n')
+                    newlineCount++;
+                    if (newlineCount > maxLines)
                     {
-                        newlineCount++;
-                        if (newlineCount > maxLines)
-                        {
-                            break;
-                        }
+                        break;
                     }
                 }
             }
-
-            tailBytes.Reverse();
-            var text = Encoding.UTF8.GetString(tailBytes.ToArray()).TrimStart('\r', '\n');
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                return emptyText;
-            }
-
-            var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
-            if (lines.Length > maxLines)
-            {
-                lines = lines.Skip(lines.Length - maxLines).ToArray();
-            }
-
-            return string.Join(Environment.NewLine, lines).TrimEnd();
         }
-        catch (Exception ex)
+
+        tailBytes.Reverse();
+        var text = Encoding.UTF8.GetString(tailBytes.ToArray()).TrimStart('\r', '\n');
+        if (string.IsNullOrWhiteSpace(text))
         {
-            return $"日志读取失败：{ex.Message}";
+            return emptyText;
         }
+
+        var lines = text.Split(new[] { "\r\n", "\n" }, StringSplitOptions.None);
+        if (lines.Length > maxLines)
+        {
+            lines = lines.Skip(lines.Length - maxLines).ToArray();
+        }
+
+        return string.Join(Environment.NewLine, lines).TrimEnd();
     }
 
     // 手动启动最新部署版本。
