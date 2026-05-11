@@ -96,13 +96,32 @@
                     <input class="form-control" asp-for="Input.DeployPath" placeholder="自动生成：部署根目录 + AppKey + 前端/后端 + 版本号，可手动覆盖" />
                     <span class="text-danger" asp-validation-for="Input.DeployPath"></span>
                 </div>
+                @if (Model.ServerIpOptions.Count > 0)
+                {
+                    <div class="col-12">
+                        <label class="form-label">服务器 IP</label>
+                        <div class="d-flex flex-wrap gap-2 align-items-start">
+                            <select class="form-select" id="server-ip-select" style="max-width:220px;">
+                                @foreach (var ip in Model.ServerIpOptions)
+                                {
+                                    <option value="@ip.Value">@ip.Text</option>
+                                }
+                            </select>
+                            <button type="button" class="btn btn-outline-primary btn-sm" id="apply-ip-to-public">应用到访问地址</button>
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="apply-ip-to-base">应用到基础 URL</button>
+                        </div>
+                        <div class="form-text">这里读取的是平台当前运行服务器的网卡 IPv4，用于快速生成浏览器访问地址。</div>
+                    </div>
+                }
                 <div class="col-md-6">
                     <label class="form-label">访问地址</label>
                     <input class="form-control" asp-for="Input.PublicUrl" placeholder="如 https://example.com/app" />
+                    <div class="form-text">如果使用域名或反向代理地址，可手动覆盖。</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">基础 URL</label>
                     <input class="form-control" asp-for="Input.BaseUrl" placeholder="https://example.com" />
+                    <div class="form-text">如果使用域名或反向代理地址，可手动覆盖。</div>
                 </div>
 
                 @if (Model.IsBackendDeploy)
@@ -209,5 +228,121 @@
 
             window.location.href = "/Admin/Deployments/Deploy?" + params.toString();
         }
+
+        // 服务器 IP 选择与 URL 自动生成逻辑。
+        (function () {
+            var ipSelect = document.getElementById('server-ip-select');
+            var publicUrlInput = document.getElementById('Input_PublicUrl');
+            var baseUrlInput = document.getElementById('Input_BaseUrl');
+            var backendPortInput = document.getElementById('Input_BackendPort');
+            var frontendPortInput = document.getElementById('Input_FrontendPort');
+            var applyPublicBtn = document.getElementById('apply-ip-to-public');
+            var applyBaseBtn = document.getElementById('apply-ip-to-base');
+
+            if (!ipSelect || !publicUrlInput || !baseUrlInput) {
+                return;
+            }
+
+            // 记录上次通过本功能选择的 IP，用于判断是否允许替换 host。
+            var lastSelectedIp = ipSelect.value || '';
+
+            // 获取当前部署类型对应的端口。
+            var getPort = function () {
+                if (backendPortInput && backendPortInput.value) {
+                    return parseInt(backendPortInput.value, 10) || null;
+                }
+                if (frontendPortInput && frontendPortInput.value) {
+                    return parseInt(frontendPortInput.value, 10) || null;
+                }
+                return null;
+            };
+
+            // 从 URL 中提取协议和路径。
+            var extractProtocolAndPath = function (url) {
+                var trimmed = (url || '').trim();
+                var protocol = 'http';
+                var path = '';
+                var match = trimmed.match(/^(https?):\/\//i);
+                if (match) {
+                    protocol = match[1].toLowerCase();
+                }
+                var pathMatch = trimmed.match(/^https?:\/\/[^\/]+(\/[^\s]*)?$/i);
+                if (pathMatch && pathMatch[1]) {
+                    path = pathMatch[1];
+                }
+                return { protocol: protocol, path: path };
+            };
+
+            // 使用指定 IP 构建完整访问地址。
+            var buildUrl = function (ip, port, currentUrl) {
+                var parsed = extractProtocolAndPath(currentUrl);
+                var url = parsed.protocol + '://' + ip;
+                if (port) {
+                    url += ':' + port;
+                }
+                url += parsed.path;
+                return url;
+            };
+
+            // 判断当前 URL 的 host 部分是否允许被替换。
+            var shouldReplaceHost = function (currentUrl, lastIp) {
+                if (!currentUrl || currentUrl.trim() === '') {
+                    return true;
+                }
+                var hostMatch = currentUrl.trim().match(/^https?:\/\/([^\/:]+)/i);
+                if (!hostMatch) {
+                    return true;
+                }
+                var host = hostMatch[1].toLowerCase();
+                if (host === '127.0.0.1' || host === 'localhost' || host === '0.0.0.0') {
+                    return true;
+                }
+                if (lastIp && host === lastIp.toLowerCase()) {
+                    return true;
+                }
+                return false;
+            };
+
+            // 自动应用 IP 到目标输入框（仅在 URL 为空或可替换 host 时）。
+            var autoApplyIp = function (targetInput) {
+                var ip = ipSelect.value;
+                if (!ip) return;
+                var currentUrl = targetInput.value;
+                if (shouldReplaceHost(currentUrl, lastSelectedIp)) {
+                    var port = getPort();
+                    targetInput.value = buildUrl(ip, port, currentUrl);
+                }
+            };
+
+            // 强制应用 IP 到目标输入框（用户点击按钮时）。
+            var forceApplyIp = function (targetInput) {
+                var ip = ipSelect.value;
+                if (!ip) return;
+                lastSelectedIp = ip;
+                var port = getPort();
+                targetInput.value = buildUrl(ip, port, targetInput.value);
+            };
+
+            // IP 下拉框变更时，自动为空的 URL 或可替换的 localhost 地址生成 URL。
+            ipSelect.addEventListener('change', function () {
+                lastSelectedIp = ipSelect.value;
+                autoApplyIp(publicUrlInput);
+                autoApplyIp(baseUrlInput);
+            });
+
+            // 按钮：应用到访问地址。
+            if (applyPublicBtn) {
+                applyPublicBtn.addEventListener('click', function () {
+                    forceApplyIp(publicUrlInput);
+                });
+            }
+
+            // 按钮：应用到基础 URL。
+            if (applyBaseBtn) {
+                applyBaseBtn.addEventListener('click', function () {
+                    forceApplyIp(baseUrlInput);
+                });
+            }
+        })();
     </script>
 }

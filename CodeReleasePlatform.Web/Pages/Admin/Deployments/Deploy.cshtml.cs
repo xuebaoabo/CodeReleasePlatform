@@ -1,5 +1,7 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.IO;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using CodeReleasePlatform.Web.Data;
 using CodeReleasePlatform.Web.Infrastructure;
 using CodeReleasePlatform.Web.Models;
@@ -57,6 +59,11 @@ public class DeployModel : PageModel
     public SelectList PackageTypeOptions { get; set; } = default!;
     public SelectList NginxOptions { get; set; } = default!;
     public bool HasNginxOptions { get; set; }
+
+    /// <summary>
+    /// 当前服务器所有可用 IPv4 地址的下拉选项集合。
+    /// </summary>
+    public List<SelectListItem> ServerIpOptions { get; set; } = new();
     public string? ResultMessage { get; set; }
     public string? CurrentAppDisplay { get; set; }
 
@@ -131,6 +138,7 @@ public class DeployModel : PageModel
     /// </summary>
     public async Task OnGetAsync()
     {
+        BuildServerIpOptions();
         if (!Edit && EnvId.HasValue && !AppId.HasValue)
         {
             Edit = true;
@@ -143,6 +151,7 @@ public class DeployModel : PageModel
     /// </summary>
     public async Task<IActionResult> OnPostAsync()
     {
+        BuildServerIpOptions();
         var isEdit = IsEdit;
         var op = User.Identity?.Name ?? "system";
         await LoadOptionsAsync(hydrateDefaults: false);
@@ -612,7 +621,8 @@ public class DeployModel : PageModel
             {
                 Input.BackendPort = 5000;
             }
-            var backendUrl = $"http://127.0.0.1:{Input.BackendPort.Value}";
+            var backendServerIp = GetFirstServerIp();
+            var backendUrl = $"http://{backendServerIp}:{Input.BackendPort.Value}";
             if (string.IsNullOrWhiteSpace(Input.BaseUrl))
             {
                 Input.BaseUrl = backendUrl;
@@ -653,7 +663,8 @@ public class DeployModel : PageModel
         {
             Input.BackendPort = 5000;
         }
-        var frontendUrl = $"http://127.0.0.1:{Input.FrontendPort.Value}";
+        var frontendServerIp = GetFirstServerIp();
+        var frontendUrl = $"http://{frontendServerIp}:{Input.FrontendPort.Value}";
         if (string.IsNullOrWhiteSpace(Input.BaseUrl))
         {
             Input.BaseUrl = frontendUrl;
@@ -1182,6 +1193,62 @@ http {
     }
 }
 ".Trim();
+    }
+
+    /// <summary>
+    /// 获取当前服务器所有可用的 IPv4 网卡地址作为下拉选项。
+    /// 排除回环地址、全零地址、未启用的网卡和 IPv6 地址，去重后排序。
+    /// </summary>
+    private void BuildServerIpOptions()
+    {
+        var ips = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up)
+                {
+                    continue;
+                }
+
+                foreach (var ip in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (ip.Address.AddressFamily != AddressFamily.InterNetwork)
+                    {
+                        continue;
+                    }
+
+                    var addr = ip.Address.ToString();
+                    if (addr == "127.0.0.1" || addr == "0.0.0.0")
+                    {
+                        continue;
+                    }
+
+                    ips.Add(addr);
+                }
+            }
+        }
+        catch
+        {
+            // 获取网卡信息失败时忽略，兜底使用 127.0.0.1。
+        }
+
+        if (ips.Count == 0)
+        {
+            ips.Add("127.0.0.1");
+        }
+
+        ServerIpOptions = ips.OrderBy(x => x, StringComparer.Ordinal)
+            .Select(x => new SelectListItem(x, x))
+            .ToList();
+    }
+
+    /// <summary>
+    /// 获取第一个可用的服务器 IPv4 地址，无可用地址时返回 127.0.0.1。
+    /// </summary>
+    private string GetFirstServerIp()
+    {
+        return ServerIpOptions.FirstOrDefault()?.Value ?? "127.0.0.1";
     }
 }
 
