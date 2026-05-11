@@ -59,6 +59,10 @@ public class IndexModel : PageModel
         public int? BackendStatus { get; set; }
         public string FrontendStatusBadge { get; set; } = "";
         public string BackendStatusBadge { get; set; } = "";
+        /// <summary>前端浏览器访问地址（已规范化）。</summary>
+        public string? FrontendPublicUrl { get; set; }
+        /// <summary>后端浏览器访问地址（已规范化）。</summary>
+        public string? BackendPublicUrl { get; set; }
     }
 
     /// <summary>
@@ -364,8 +368,6 @@ public class IndexModel : PageModel
         var idList = latestIds.Select(x => x.DeploymentId).ToList();
         var latestDeployments = await _db.RelDeployments
             .AsNoTracking()
-            .Include(d => d.Release)
-            .Include(d => d.Env)
             .Where(d => idList.Contains(d.Id))
             .Select(d => new
             {
@@ -373,13 +375,15 @@ public class IndexModel : PageModel
                 AppId = d.Release.AppId,
                 EnvScope = d.Env.EnvScope,
                 d.Status,
-                d.Release.Version
+                d.Release.Version,
+                d.PublicUrl,
+                BaseUrl = d.Env.BaseUrl
             })
             .ToListAsync();
 
         var latest = latestDeployments.ToDictionary(
             x => (x.AppId, x.EnvScope),
-            x => (x.Status, x.Version, x.Id));
+            x => new LatestDeploymentInfo(x.Status, x.Version, x.Id, NormalizeAccessUrl(x.PublicUrl, x.BaseUrl)));
 
         foreach (var app in apps)
         {
@@ -389,6 +393,7 @@ public class IndexModel : PageModel
                 app.FrontendDeploymentId = frontend.Id;
                 app.FrontendStatus = frontend.Status;
                 app.FrontendStatusBadge = BuildStatusBadge(frontend.Status);
+                app.FrontendPublicUrl = frontend.AccessUrl;
             }
 
             if (latest.TryGetValue((app.AppId, (int)EnvironmentScope.Backend), out var backend))
@@ -397,6 +402,7 @@ public class IndexModel : PageModel
                 app.BackendDeploymentId = backend.Id;
                 app.BackendStatus = backend.Status;
                 app.BackendStatusBadge = BuildStatusBadge(backend.Status);
+                app.BackendPublicUrl = backend.AccessUrl;
             }
         }
 
@@ -1121,6 +1127,39 @@ public class IndexModel : PageModel
     {
         return "<span class=\"badge bg-secondary\">未部署</span>";
     }
+
+    /// <summary>
+    /// 规范化访问地址：优先取 PublicUrl，为空则取 BaseUrl，去除前后空格，非 http/https 开头则自动补 http://。
+    /// </summary>
+    private static string? NormalizeAccessUrl(string? publicUrl, string? baseUrl)
+    {
+        var url = (publicUrl ?? baseUrl)?.Trim();
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        if (!url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            && !url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            url = "http://" + url;
+        }
+
+        return url;
+    }
+
+    /// <summary>
+    /// 获取部署卡片的规范化访问地址，供视图调用。
+    /// </summary>
+    public static string? GetCardAccessUrl(string? publicUrl, string? baseUrl)
+    {
+        return NormalizeAccessUrl(publicUrl, baseUrl);
+    }
+
+    /// <summary>
+    /// 最新部署摘要信息，用于应用卡片 URL 回传。
+    /// </summary>
+    private sealed record LatestDeploymentInfo(int Status, string Version, long Id, string? AccessUrl);
 }
 
 

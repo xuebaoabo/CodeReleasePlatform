@@ -75,6 +75,14 @@
                                 <div class="card-footer bg-transparent">
                                     <div class="d-flex flex-wrap gap-2">
                                         <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments?AppId=@app.AppId">查看/管理</a>
+                                        @if (!string.IsNullOrWhiteSpace(app.FrontendPublicUrl))
+                                        {
+                                            <a class="btn btn-outline-success btn-sm" href="@app.FrontendPublicUrl" target="_blank" rel="noopener noreferrer">访问前端</a>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(app.BackendPublicUrl))
+                                        {
+                                            <a class="btn btn-outline-info btn-sm" href="@app.BackendPublicUrl" target="_blank" rel="noopener noreferrer">访问后端</a>
+                                        }
                                         @if (hasDeployment)
                                         {
                                             <form method="post" asp-page-handler="RunApp">
@@ -209,6 +217,13 @@
                                     @if (card.EnvId.HasValue)
                                     {
                                         <a class="btn btn-outline-secondary btn-sm" href="/Admin/Deployments/Deploy?EnvId=@card.EnvId&Edit=1">编辑配置</a>
+                                    }
+                                    @{
+                                        var cardAccessUrl = IndexModel.GetCardAccessUrl(card.PublicUrl, card.BaseUrl);
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(cardAccessUrl))
+                                    {
+                                        <a class="btn btn-outline-success btn-sm" href="@cardAccessUrl" target="_blank" rel="noopener noreferrer">浏览器访问</a>
                                     }
                                     @if (card.HasDeployment)
                                     {
